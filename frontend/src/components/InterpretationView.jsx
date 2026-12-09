@@ -9,6 +9,7 @@ export default function InterpretationView({
   modelUsed,
   ragEnabled,
   ragSources = [],
+  fallbackReason = '',
   isLoading,
   onNewReading,
   onShowToast,
@@ -83,6 +84,12 @@ export default function InterpretationView({
             <div className="prose prose-sm max-w-none text-sm text-gray-700 leading-relaxed prose-p:leading-relaxed prose-strong:text-gray-900 prose-strong:font-semibold">
               <ReactMarkdown>{interpretation}</ReactMarkdown>
             </div>
+
+            {isMock && fallbackReason && (
+              <div className="mt-3 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                Fallback reason: {fallbackReason}
+              </div>
+            )}
 
             {ragEnabled && ragSources.length > 0 && (
               <div className="mt-4 pt-3 border-t border-gray-200/60 flex items-start gap-1.5 text-[11px] text-gray-500">

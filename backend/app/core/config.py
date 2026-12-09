@@ -19,8 +19,8 @@ class Settings(BaseSettings):
 
     # AI Engine Keys (Google GenAI SDK)
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
-    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-    GEMINI_FALLBACK_MODEL: str = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.6-flash")
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+    GEMINI_FALLBACK_MODEL: str = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.8-flash")
     CLAUDE_API_KEY: str = os.getenv("CLAUDE_API_KEY", "")
 
     # Pinecone Vector Database (Existing index)

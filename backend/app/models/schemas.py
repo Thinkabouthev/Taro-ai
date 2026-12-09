@@ -45,6 +45,7 @@ class InterpretResponse(BaseModel):
     model_used: Optional[str] = None
     rag_enabled: bool = False
     rag_sources: list[str] = Field(default_factory=list)
+    fallback_reason: Optional[str] = None
 
 
 # Non-AI feature schemas: Auth, History, Settings

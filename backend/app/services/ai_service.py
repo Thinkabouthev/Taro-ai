@@ -110,9 +110,12 @@ class AIService:
         # 2. Construct grounded RAG prompt
         prompt_text = self._build_rag_prompt(cards, user_question, rag_context)
 
-        # 3. Call Google GenAI SDK (gemini-3.8-flash -> gemini-3.6-flash fallback)
+        # 3. Call Google GenAI SDK (gemini-3.6-flash -> gemini-3.8-flash fallback)
+        fallback_reason: Optional[str] = None
         client = self._get_genai_client()
-        if client is not None:
+        if client is None:
+            fallback_reason = "GEMINI_API_KEY is not configured on the server"
+        else:
             models_to_try = [self.model]
             if self.fallback_model and self.fallback_model != self.model:
                 models_to_try.append(self.fallback_model)
@@ -121,7 +124,7 @@ class AIService:
                 try:
                     interpretation = await asyncio.wait_for(
                         self._call_gemini_sdk(client, model_name, prompt_text),
-                        timeout=20.0
+                        timeout=15.0
                     )
                     if interpretation:
                         return InterpretResponse(
@@ -133,8 +136,10 @@ class AIService:
                             rag_sources=rag_sources
                         )
                 except asyncio.TimeoutError:
-                    logger.warning(f"Gemini SDK call timed out after 20s on {model_name}, trying next fallback")
+                    fallback_reason = f"Gemini request timed out on {model_name}"
+                    logger.warning(f"Gemini SDK call timed out after 15s on {model_name}, trying next fallback")
                 except Exception as e:
+                    fallback_reason = f"Gemini error on {model_name}: {str(e)[:120]}"
                     logger.warning(f"Gemini SDK call failed on {model_name}: {e}")
 
         # 4. Optional Claude fallback if configured
@@ -161,7 +166,8 @@ class AIService:
             is_mock=True,
             model_used="oracle-fallback",
             rag_enabled=rag_enabled,
-            rag_sources=rag_sources
+            rag_sources=rag_sources,
+            fallback_reason=fallback_reason
         )
 
     async def _call_gemini_sdk(

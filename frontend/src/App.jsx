@@ -44,6 +44,7 @@ export default function App() {
   const [modelUsed, setModelUsed] = useState('');
   const [ragEnabled, setRagEnabled] = useState(false);
   const [ragSources, setRagSources] = useState([]);
+  const [fallbackReason, setFallbackReason] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
   // History, Gallery & Settings modal state
@@ -114,6 +115,7 @@ export default function App() {
       setModelUsed(res.model_used || '');
       setRagEnabled(Boolean(res.rag_enabled));
       setRagSources(res.rag_sources || []);
+      setFallbackReason(res.fallback_reason || '');
 
       const newReading = {
         spread_id: activeSpreadId || 'spread-' + Date.now(),
@@ -320,6 +322,7 @@ export default function App() {
                 modelUsed={modelUsed}
                 ragEnabled={ragEnabled}
                 ragSources={ragSources}
+                fallbackReason={fallbackReason}
                 isLoading={isInterpreting}
                 onNewReading={handleResetNewReading}
                 onShowToast={showToast}
