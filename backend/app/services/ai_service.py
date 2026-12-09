@@ -110,22 +110,22 @@ class AIService:
         # 2. Construct grounded RAG prompt
         prompt_text = self._build_rag_prompt(cards, user_question, rag_context)
 
-        # 3. Call Google GenAI SDK (with smart multi-model fallback)
+        # 3. Call Google GenAI SDK (fast Flash-Lite models first for serverless speed, then Flash fallbacks)
         fallback_reason: Optional[str] = None
         client = self._get_genai_client()
         if client is None:
             fallback_reason = "GEMINI_API_KEY is not configured on the server"
         else:
             models_to_try = []
-            for m in [self.model, self.fallback_model, "gemini-3.6-flash", "gemini-3.5-flash"]:
+            for m in ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", self.model, self.fallback_model, "gemini-3.6-flash"]:
                 if m and m not in models_to_try:
                     models_to_try.append(m)
 
             for model_name in models_to_try:
-                per_model_timeout = 8.0 if model_name == "gemini-3.8-flash" else 20.0
+                per_model_timeout = 8.0 if "lite" in model_name else 12.0
                 try:
                     interpretation = await asyncio.wait_for(
-                        self._call_gemini_sdk(client, model_name, prompt_text),
+                        asyncio.to_thread(self._call_gemini_sdk_sync, client, model_name, prompt_text),
                         timeout=per_model_timeout
                     )
                     if interpretation:
@@ -172,19 +172,22 @@ class AIService:
             fallback_reason=fallback_reason
         )
 
-    async def _call_gemini_sdk(
+    def _call_gemini_sdk_sync(
         self,
         client: genai.Client,
         model_name: str,
         user_content: str
     ) -> Optional[str]:
-        config = types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            temperature=0.7,
-            max_output_tokens=450,
-            thinking_config=types.ThinkingConfig(thinking_budget=0),
-        )
-        response = await client.aio.models.generate_content(
+        config_kwargs = {
+            "system_instruction": SYSTEM_PROMPT,
+            "temperature": 0.7,
+            "max_output_tokens": 450,
+        }
+        if "lite" not in model_name:
+            config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+
+        config = types.GenerateContentConfig(**config_kwargs)
+        response = client.models.generate_content(
             model=model_name,
             contents=user_content,
             config=config,
