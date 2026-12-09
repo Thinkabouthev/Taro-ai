@@ -1,4 +1,5 @@
 from typing import Optional
+import time
 from fastapi import APIRouter, Query, HTTPException, Header, Depends
 from app.models.schemas import (
     Card,
@@ -27,6 +28,34 @@ def get_current_user_id(x_session_token: Optional[str] = Header(None, alias="X-S
 # ==========================================
 # 1. TAROT CARDS & SPREADS
 # ==========================================
+
+@router.get("/ai-status", summary="Diagnostic check for Pinecone RAG and Gemini connectivity")
+async def get_ai_status():
+    from app.core.config import settings
+    from app.models.schemas import SpreadCard
+    t0 = time.time()
+    sample_cards = [
+        SpreadCard(
+            id="major_0",
+            name="The Fool",
+            orientation="upright",
+            meaning="New beginnings, innocence, spontaneity, free spirit",
+            position="Present",
+            image_url="/cards/major_0.jpg"
+        )
+    ]
+    res = await ai_service.interpret_spread(sample_cards, "What energy surrounds me today?")
+    return {
+        "gemini_key_configured": bool(settings.GEMINI_API_KEY),
+        "pinecone_key_configured": bool(settings.PINECONE_API_KEY),
+        "configured_model": settings.GEMINI_MODEL,
+        "live_ai_ok": not res.is_mock,
+        "model_used": res.model_used,
+        "rag_enabled": res.rag_enabled,
+        "fallback_reason": res.fallback_reason,
+        "latency_ms": round((time.time() - t0) * 1000)
+    }
+
 
 @router.get("/cards", response_model=list[Card], summary="Get all 78 tarot cards or filter by arcana/suit")
 async def get_cards(
