@@ -25,7 +25,7 @@ export default function QuestionInput({
         New reading
       </h1>
       <p className="text-sm text-gray-500 mt-2">
-        Pick a spread, ask a question and get an AI interpretation grounded in our tarot archive.
+        Pick a spread, ask a question and get an AI interpretation in seconds.
       </p>
 
       {/* Spread Type Selector */}

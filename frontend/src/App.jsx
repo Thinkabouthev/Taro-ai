@@ -135,9 +135,7 @@ export default function App() {
       setHistory(updated);
 
       showToast({
-        message: res.rag_enabled
-          ? 'RAG reading synthesized & saved to history'
-          : 'Reading saved to your history',
+        message: 'Reading saved to your history',
         type: 'success'
       });
     } catch (err) {
@@ -371,7 +369,7 @@ export default function App() {
 
       {/* Clean Minimalist Footer */}
       <footer className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 text-xs text-gray-400">
-        <p>Powered by Pinecone RAG &amp; Gemini · History synced to your session</p>
+        <p>Free · No sign-up · History stays in your session</p>
       </footer>
 
       {/* 78-Card Encyclopedia Modal */}

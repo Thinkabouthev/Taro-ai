@@ -1,15 +1,11 @@
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { Copy, Check, RefreshCw, AlertCircle, Database } from 'lucide-react';
+import { Copy, Check, RefreshCw, AlertCircle } from 'lucide-react';
 
 export default function InterpretationView({
   interpretation,
   createdAt,
   isMock,
-  modelUsed,
-  ragEnabled,
-  ragSources = [],
-  fallbackReason = '',
   isLoading,
   onNewReading,
   onShowToast,
@@ -28,12 +24,6 @@ export default function InterpretationView({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const providerLabel = isMock
-    ? 'Offline fallback'
-    : ragEnabled
-    ? `Pinecone RAG · ${modelUsed || 'Gemini'}`
-    : modelUsed || 'Gemini AI';
-
   return (
     <div className="w-full bg-[#fbfbfb] border border-gray-200 rounded-2xl p-6 sm:p-7 flex flex-col justify-between">
       <div>
@@ -42,9 +32,6 @@ export default function InterpretationView({
           <h2 className="font-bold text-base text-gray-900">
             AI interpretation
           </h2>
-          <span className="text-[11px] text-gray-500 font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200">
-            {providerLabel}
-          </span>
         </div>
 
         {/* Error State */}
@@ -62,7 +49,7 @@ export default function InterpretationView({
                 className="px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-medium rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Retry interpretation</span>
+                <span>Retry</span>
               </button>
             )}
           </div>
@@ -75,7 +62,7 @@ export default function InterpretationView({
             <div className="h-2.5 bg-gray-200 rounded-full w-full animate-pulse mt-4" />
             <div className="h-2.5 bg-gray-200 rounded-full w-9/12 animate-pulse" />
             <p className="text-xs text-gray-400 mt-4">
-              Retrieving card context from Pinecone &amp; synthesizing with Gemini...
+              Interpreting your spread...
             </p>
           </div>
         ) : interpretation ? (
@@ -84,21 +71,6 @@ export default function InterpretationView({
             <div className="prose prose-sm max-w-none text-sm text-gray-700 leading-relaxed prose-p:leading-relaxed prose-strong:text-gray-900 prose-strong:font-semibold">
               <ReactMarkdown>{interpretation}</ReactMarkdown>
             </div>
-
-            {isMock && fallbackReason && (
-              <div className="mt-3 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
-                Fallback reason: {fallbackReason}
-              </div>
-            )}
-
-            {ragEnabled && ragSources.length > 0 && (
-              <div className="mt-4 pt-3 border-t border-gray-200/60 flex items-start gap-1.5 text-[11px] text-gray-500">
-                <Database className="w-3.5 h-3.5 text-gray-400 mt-0.5 flex-shrink-0" />
-                <span>
-                  RAG context retrieved: {ragSources.join(' · ')}
-                </span>
-              </div>
-            )}
           </div>
         ) : null}
       </div>

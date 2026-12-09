@@ -110,21 +110,23 @@ class AIService:
         # 2. Construct grounded RAG prompt
         prompt_text = self._build_rag_prompt(cards, user_question, rag_context)
 
-        # 3. Call Google GenAI SDK (gemini-3.6-flash -> gemini-3.8-flash fallback)
+        # 3. Call Google GenAI SDK (with smart multi-model fallback)
         fallback_reason: Optional[str] = None
         client = self._get_genai_client()
         if client is None:
             fallback_reason = "GEMINI_API_KEY is not configured on the server"
         else:
-            models_to_try = [self.model]
-            if self.fallback_model and self.fallback_model != self.model:
-                models_to_try.append(self.fallback_model)
+            models_to_try = []
+            for m in [self.model, self.fallback_model, "gemini-3.6-flash", "gemini-3.5-flash"]:
+                if m and m not in models_to_try:
+                    models_to_try.append(m)
 
             for model_name in models_to_try:
+                per_model_timeout = 8.0 if model_name == "gemini-3.8-flash" else 20.0
                 try:
                     interpretation = await asyncio.wait_for(
                         self._call_gemini_sdk(client, model_name, prompt_text),
-                        timeout=15.0
+                        timeout=per_model_timeout
                     )
                     if interpretation:
                         return InterpretResponse(
@@ -137,7 +139,7 @@ class AIService:
                         )
                 except asyncio.TimeoutError:
                     fallback_reason = f"Gemini request timed out on {model_name}"
-                    logger.warning(f"Gemini SDK call timed out after 15s on {model_name}, trying next fallback")
+                    logger.warning(f"Gemini SDK call timed out after {per_model_timeout}s on {model_name}, trying next fallback")
                 except Exception as e:
                     fallback_reason = f"Gemini error on {model_name}: {str(e)[:120]}"
                     logger.warning(f"Gemini SDK call failed on {model_name}: {e}")
