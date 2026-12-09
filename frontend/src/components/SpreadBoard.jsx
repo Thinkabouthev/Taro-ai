@@ -1,4 +1,5 @@
 import React from 'react';
+import { RefreshCw, Eye } from 'lucide-react';
 import TarotCard from './TarotCard';
 
 export default function SpreadBoard({
@@ -7,16 +8,16 @@ export default function SpreadBoard({
   onFlipCard,
   onRevealAll,
   onDrawNewSpread,
-  onInterpret,
   isDrawing,
   isInterpreting,
   hasInterpretation,
   question,
   createdAt,
   onBackToNewReading,
-  spreadType = 'three_card'
+  spreadType = 'three_card',
+  positionTheme = 'past_present_future'
 }) {
-  // Page 2: Three-card spread / result view
+  // Page 2: Spread result view
   if (hasInterpretation || isInterpreting) {
     const formattedDate = createdAt
       ? new Date(createdAt).toLocaleDateString('en-US', {
@@ -36,18 +37,46 @@ export default function SpreadBoard({
       ? 'Celtic Cross spread'
       : 'Three-card spread';
 
+    const allRevealed = flippedIndices && cards.length > 0 && flippedIndices.length === cards.length;
+
     return (
       <div className="w-full">
-        {/* Top Link: Back to new reading */}
-        {onBackToNewReading && (
-          <button
-            type="button"
-            onClick={onBackToNewReading}
-            className="text-xs text-gray-500 hover:text-gray-900 flex items-center gap-1 font-medium mb-6 cursor-pointer"
-          >
-            ‹ Back to new reading
-          </button>
-        )}
+        {/* Top Row: Back & Quick Spread Actions */}
+        <div className="flex items-center justify-between gap-4 mb-6">
+          {onBackToNewReading ? (
+            <button
+              type="button"
+              onClick={onBackToNewReading}
+              className="text-xs text-gray-500 hover:text-gray-900 flex items-center gap-1 font-medium cursor-pointer"
+            >
+              ‹ Back to new reading
+            </button>
+          ) : <div />}
+
+          <div className="flex items-center gap-2">
+            {onRevealAll && cards.length > 0 && (
+              <button
+                type="button"
+                onClick={onRevealAll}
+                className="px-2.5 py-1 text-xs font-medium text-gray-600 hover:text-gray-900 bg-white border border-gray-200 hover:border-gray-300 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>{allRevealed ? 'Hide cards' : 'Reveal all'}</span>
+              </button>
+            )}
+            {onDrawNewSpread && (
+              <button
+                type="button"
+                onClick={onDrawNewSpread}
+                disabled={isDrawing || isInterpreting}
+                className="px-2.5 py-1 text-xs font-medium text-gray-600 hover:text-gray-900 disabled:opacity-50 bg-white border border-gray-200 hover:border-gray-300 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isDrawing ? 'animate-spin' : ''}`} />
+                <span>Redraw</span>
+              </button>
+            )}
+          </div>
+        </div>
 
         {/* Heading & Question / Timestamp */}
         <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2 mb-8">
@@ -56,7 +85,7 @@ export default function SpreadBoard({
               {spreadTitle}
             </h1>
             <p className="text-sm text-gray-600 font-medium mt-1">
-              {question ? `“${question}”` : '“What should I focus on this week?”'}
+              {question && question.trim() ? `“${question.trim()}”` : 'Open general guidance reading'}
             </p>
           </div>
           <span className="text-xs text-gray-400 whitespace-nowrap">
@@ -89,23 +118,30 @@ export default function SpreadBoard({
   // Page 1: Empty Preview state (Cards appear here after you draw)
   const isOneCard = spreadType === 'one_card';
   const isCeltic = spreadType === 'celtic_cross';
+  const isSituationTheme = positionTheme === 'situation_action_outcome';
 
   const previewSlots = isOneCard
     ? ['CARD OF THE DAY']
     : isCeltic
     ? ['PRESENT', 'CHALLENGE', 'PAST', 'FUTURE', 'ABOVE', 'BELOW', 'ADVICE', 'ENV', 'HOPES', 'OUTCOME']
+    : isSituationTheme
+    ? ['SITUATION', 'ACTION', 'OUTCOME']
     : ['PAST', 'PRESENT', 'FUTURE'];
 
   const previewTitle = isOneCard
     ? 'Card of the Day'
     : isCeltic
     ? 'Celtic Cross · 10 Cards'
+    : isSituationTheme
+    ? 'Situation · Action · Outcome'
     : 'Past · Present · Future';
 
   const previewSubtitle = isOneCard
     ? 'Quick reflection for immediate clarity'
     : isCeltic
     ? 'Comprehensive spread for deep life inquiries'
+    : isSituationTheme
+    ? 'Action-oriented spread for practical decisions'
     : 'The most popular spread for everyday questions';
 
   return (

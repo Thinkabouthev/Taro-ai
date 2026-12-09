@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { Copy, Check, RefreshCw, AlertCircle } from 'lucide-react';
+import { Copy, Check, RefreshCw, AlertCircle, Database } from 'lucide-react';
 
 export default function InterpretationView({
   interpretation,
   createdAt,
   isMock,
+  modelUsed,
+  ragEnabled,
+  ragSources = [],
   isLoading,
   onNewReading,
   onShowToast,
@@ -24,16 +27,22 @@ export default function InterpretationView({
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const providerLabel = isMock
+    ? 'Offline fallback'
+    : ragEnabled
+    ? `Pinecone RAG · ${modelUsed || 'Gemini'}`
+    : modelUsed || 'Gemini AI';
+
   return (
     <div className="w-full bg-[#fbfbfb] border border-gray-200 rounded-2xl p-6 sm:p-7 flex flex-col justify-between">
       <div>
         {/* Header */}
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center justify-between gap-2 mb-4">
           <h2 className="font-bold text-base text-gray-900">
             AI interpretation
           </h2>
-          <span className="text-xs text-gray-400 font-normal">
-            {isMock ? 'via Oracle' : 'via Claude'}
+          <span className="text-[11px] text-gray-500 font-medium px-2 py-0.5 rounded-full bg-white border border-gray-200">
+            {providerLabel}
           </span>
         </div>
 
@@ -52,7 +61,7 @@ export default function InterpretationView({
                 className="px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-medium rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Retry</span>
+                <span>Retry interpretation</span>
               </button>
             )}
           </div>
@@ -65,7 +74,7 @@ export default function InterpretationView({
             <div className="h-2.5 bg-gray-200 rounded-full w-full animate-pulse mt-4" />
             <div className="h-2.5 bg-gray-200 rounded-full w-9/12 animate-pulse" />
             <p className="text-xs text-gray-400 mt-4">
-              [3–5 sentences, Markdown · loads in &lt;10 s]
+              Retrieving card context from Pinecone &amp; synthesizing with Gemini...
             </p>
           </div>
         ) : interpretation ? (
@@ -74,22 +83,17 @@ export default function InterpretationView({
             <div className="prose prose-sm max-w-none text-sm text-gray-700 leading-relaxed prose-p:leading-relaxed prose-strong:text-gray-900 prose-strong:font-semibold">
               <ReactMarkdown>{interpretation}</ReactMarkdown>
             </div>
-            <p className="text-xs text-gray-400 mt-4">
-              [3–5 sentences, Markdown · loads in &lt;10 s]
-            </p>
+
+            {ragEnabled && ragSources.length > 0 && (
+              <div className="mt-4 pt-3 border-t border-gray-200/60 flex items-start gap-1.5 text-[11px] text-gray-500">
+                <Database className="w-3.5 h-3.5 text-gray-400 mt-0.5 flex-shrink-0" />
+                <span>
+                  RAG context retrieved: {ragSources.join(' · ')}
+                </span>
+              </div>
+            )}
           </div>
-        ) : (
-          <div className="space-y-3 py-2">
-            <div className="h-2.5 bg-gray-200 rounded-full w-full" />
-            <div className="h-2.5 bg-gray-200 rounded-full w-11/12" />
-            <div className="h-2.5 bg-gray-200 rounded-full w-4/5" />
-            <div className="h-2.5 bg-gray-200 rounded-full w-full mt-4" />
-            <div className="h-2.5 bg-gray-200 rounded-full w-9/12" />
-            <p className="text-xs text-gray-400 mt-4">
-              [3–5 sentences, Markdown · loads in &lt;10 s]
-            </p>
-          </div>
-        )}
+        ) : null}
       </div>
 
       {/* Action Buttons & Note */}

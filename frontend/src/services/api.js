@@ -129,7 +129,7 @@ export async function drawSpread(spreadType = 'three_card', count = 3, positionT
 }
 
 /**
- * Request AI interpretation for drawn cards (CRITICAL: calls existing AI endpoint without altering prompt logic)
+ * Request AI interpretation for drawn cards (Pinecone RAG + Gemini SDK on backend)
  */
 export async function interpretSpread(cards, userQuestion = '') {
   try {
@@ -141,7 +141,14 @@ export async function interpretSpread(cards, userQuestion = '') {
         user_question: userQuestion.trim() || undefined
       }),
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const errBody = await res.json();
+        if (errBody?.detail) detail = errBody.detail;
+      } catch (_) {}
+      throw new Error(detail);
+    }
     return await res.json();
   } catch (err) {
     console.warn('Backend unavailable, generating client fallback interpretation:', err.message);
@@ -160,7 +167,10 @@ export async function interpretSpread(cards, userQuestion = '') {
     return {
       interpretation: text,
       created_at: new Date().toISOString(),
-      is_mock: true
+      is_mock: true,
+      model_used: 'offline-fallback',
+      rag_enabled: false,
+      rag_sources: []
     };
   }
 }

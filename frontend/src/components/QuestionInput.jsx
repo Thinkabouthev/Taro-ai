@@ -8,11 +8,13 @@ export default function QuestionInput({
   onDrawCards,
   isDrawing,
   spreadType = 'three_card',
-  onSelectSpreadType
+  onSelectSpreadType,
+  positionTheme = 'past_present_future',
+  onSelectPositionTheme
 }) {
   const SPREAD_OPTIONS = [
     { id: 'one_card', label: '1 card', desc: 'Quick daily reflection' },
-    { id: 'three_card', label: '3 cards', desc: 'Past · Present · Future' },
+    { id: 'three_card', label: '3 cards', desc: positionTheme === 'situation_action_outcome' ? 'Situation · Action · Outcome' : 'Past · Present · Future' },
     { id: 'celtic_cross', label: 'Celtic Cross', desc: 'In-depth 10-card spread' }
   ];
 
@@ -23,7 +25,7 @@ export default function QuestionInput({
         New reading
       </h1>
       <p className="text-sm text-gray-500 mt-2">
-        Pick a spread, ask a question and get an AI interpretation in seconds.
+        Pick a spread, ask a question and get an AI interpretation grounded in our tarot archive.
       </p>
 
       {/* Spread Type Selector */}
@@ -36,7 +38,7 @@ export default function QuestionInput({
             {SPREAD_OPTIONS.find(s => s.id === spreadType)?.desc}
           </span>
         </div>
-        
+
         <div className="grid grid-cols-3 gap-2.5 max-w-lg">
           {SPREAD_OPTIONS.map((opt) => (
             <button
@@ -54,6 +56,37 @@ export default function QuestionInput({
             </button>
           ))}
         </div>
+
+        {/* 3-card Theme Switcher */}
+        {spreadType === 'three_card' && onSelectPositionTheme && (
+          <div className="flex items-center gap-2 mt-3">
+            <span className="text-[11px] text-gray-400">Positions:</span>
+            <button
+              type="button"
+              disabled={disabled || isDrawing}
+              onClick={() => onSelectPositionTheme('past_present_future')}
+              className={`text-[11px] px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
+                positionTheme === 'past_present_future'
+                  ? 'bg-gray-900 text-white border-gray-900'
+                  : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'
+              }`}
+            >
+              Past · Present · Future
+            </button>
+            <button
+              type="button"
+              disabled={disabled || isDrawing}
+              onClick={() => onSelectPositionTheme('situation_action_outcome')}
+              className={`text-[11px] px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
+                positionTheme === 'situation_action_outcome'
+                  ? 'bg-gray-900 text-white border-gray-900'
+                  : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'
+              }`}
+            >
+              Situation · Action · Outcome
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Your Question Input */}

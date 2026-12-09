@@ -1,17 +1,23 @@
+import asyncio
 import datetime
 import logging
-from typing import Optional
+from typing import Any, Optional
 import httpx
+from google import genai
+from google.genai import types
 from app.core.config import settings
 from app.models.schemas import SpreadCard, InterpretResponse
+from app.services.rag_service import rag_service
 
 logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = (
-    "You are an empathetic, intuitive Tarot interpreter. Analyze the provided tarot spread for the user.\n"
+    "You are an empathetic, intuitive Tarot interpreter. Analyze the provided tarot spread and retrieved "
+    "archetype knowledge for the user.\n"
     "Guidelines:\n"
     "1. Keep your answer strictly between 3 and 5 sentences.\n"
-    "2. Be insightful, warm, and constructive. Avoid fluff or overly dramatic language.\n"
+    "2. Be insightful, warm, cohesive, and tailored directly to the user's question, spread positions, "
+    "and upright/reversed orientations. Avoid fluff or overly dramatic language.\n"
     "3. Format key terms with clean Markdown (bolding key takeaways)."
 )
 
@@ -20,7 +26,74 @@ class AIService:
     def __init__(self):
         self.gemini_key = settings.GEMINI_API_KEY
         self.claude_key = settings.CLAUDE_API_KEY
-        self.model = settings.GEMINI_MODEL
+        self.model = settings.GEMINI_MODEL or "gemini-3.8-flash"
+        self.fallback_model = settings.GEMINI_FALLBACK_MODEL or "gemini-3.6-flash"
+        self._genai_client: Optional[genai.Client] = None
+
+    def _get_genai_client(self) -> Optional[genai.Client]:
+        if not self.gemini_key:
+            return None
+        if self._genai_client is None:
+            self._genai_client = genai.Client(api_key=self.gemini_key)
+        return self._genai_client
+
+    @staticmethod
+    def _build_rag_prompt(
+        cards: list[SpreadCard],
+        user_question: Optional[str],
+        rag_context: dict[str, Any]
+    ) -> str:
+        drawn_records = rag_context.get("drawn_records", {})
+        resonant_cards = rag_context.get("resonant_cards", [])
+
+        cards_context_list = []
+        for idx, c in enumerate(cards, start=1):
+            meta = drawn_records.get(c.id, {})
+            orientation_upper = c.orientation.upper()
+            oriented_meaning = (
+                meta.get("upright") if c.orientation == "upright" else meta.get("reversed")
+            ) or c.meaning
+            full_card_text = meta.get("text")
+            arcana = meta.get("arcana", "")
+            suit = meta.get("suit")
+            meta_tag = f"{arcana} arcana" + (f", {suit}" if suit else "") if arcana else ""
+
+            entry = (
+                f"{idx}. Position: **{c.position}** | Card: **{c.name}** ({orientation_upper}"
+                f"{', ' + meta_tag if meta_tag else ''})\n"
+                f"   - Active Meaning ({c.orientation}): {oriented_meaning}"
+            )
+            if full_card_text:
+                entry += f"\n   - Retrieved Pinecone Card Context: {full_card_text}"
+            cards_context_list.append(entry)
+
+        cards_summary = "\n".join(cards_context_list)
+
+        parts = [f"Drawn Spread & Retrieved Knowledge:\n{cards_summary}"]
+
+        if resonant_cards:
+            resonant_lines = [
+                f"- {rc['name']} (similarity {rc['score']}): {rc['text']}"
+                for rc in resonant_cards
+                if rc.get("text")
+            ]
+            if resonant_lines:
+                parts.append(
+                    "Underlying Thematic Archetypes (from Pinecone vector similarity):\n"
+                    + "\n".join(resonant_lines)
+                )
+
+        if user_question and user_question.strip():
+            parts.append(f"Seeker's Question / Intention: \"{user_question.strip()}\"")
+        else:
+            parts.append("Seeker's Question / Intention: Open general guidance reading.")
+
+        parts.append(
+            "Synthesize a personalized, cohesive reading connecting the card positions, orientations, "
+            "and retrieved meanings directly to the seeker's intention. "
+            "Remember: strictly 3 to 5 sentences with **bolded key takeaways**."
+        )
+        return "\n\n".join(parts)
 
     async def interpret_spread(
         self,
@@ -29,36 +102,42 @@ class AIService:
     ) -> InterpretResponse:
         now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
-        # Build card summary for the prompt
-        cards_context_list = []
-        for c in cards:
-            cards_context_list.append(
-                f"- **{c.position}**: {c.name} ({c.orientation.upper()}) — {c.meaning}"
-            )
-        cards_summary = "\n".join(cards_context_list)
+        # 1. Retrieve rich card context & semantic neighbors from Pinecone (RAG)
+        rag_context = await rag_service.retrieve_spread_context(cards)
+        rag_enabled = bool(rag_context.get("enabled"))
+        rag_sources = rag_context.get("sources", [])
 
-        prompt_text = f"Spread details:\n{cards_summary}\n"
-        if user_question:
-            prompt_text += f"\nUser's question or intention: \"{user_question}\"\n"
-        prompt_text += (
-            "\nPlease provide an intuitive interpretation following all guidelines. "
-            "Remember: exactly 3 to 5 sentences with **bolded key takeaways**."
-        )
+        # 2. Construct grounded RAG prompt
+        prompt_text = self._build_rag_prompt(cards, user_question, rag_context)
 
-        # Attempt Gemini call if key is available
-        if self.gemini_key:
-            try:
-                interpretation = await self._call_gemini(prompt_text)
-                if interpretation:
-                    return InterpretResponse(
-                        interpretation=interpretation.strip(),
-                        created_at=now_iso,
-                        is_mock=False
+        # 3. Call Google GenAI SDK (gemini-3.8-flash -> gemini-3.6-flash fallback)
+        client = self._get_genai_client()
+        if client is not None:
+            models_to_try = [self.model]
+            if self.fallback_model and self.fallback_model != self.model:
+                models_to_try.append(self.fallback_model)
+
+            for model_name in models_to_try:
+                try:
+                    interpretation = await asyncio.wait_for(
+                        self._call_gemini_sdk(client, model_name, prompt_text),
+                        timeout=20.0
                     )
-            except Exception as e:
-                logger.warning(f"Gemini API call failed, falling back to mock: {e}")
+                    if interpretation:
+                        return InterpretResponse(
+                            interpretation=interpretation.strip(),
+                            created_at=now_iso,
+                            is_mock=False,
+                            model_used=model_name,
+                            rag_enabled=rag_enabled,
+                            rag_sources=rag_sources
+                        )
+                except asyncio.TimeoutError:
+                    logger.warning(f"Gemini SDK call timed out after 20s on {model_name}, trying next fallback")
+                except Exception as e:
+                    logger.warning(f"Gemini SDK call failed on {model_name}: {e}")
 
-        # Attempt Claude call if key is available
+        # 4. Optional Claude fallback if configured
         if self.claude_key:
             try:
                 interpretation = await self._call_claude(prompt_text)
@@ -66,47 +145,43 @@ class AIService:
                     return InterpretResponse(
                         interpretation=interpretation.strip(),
                         created_at=now_iso,
-                        is_mock=False
+                        is_mock=False,
+                        model_used="claude-3-haiku",
+                        rag_enabled=rag_enabled,
+                        rag_sources=rag_sources
                     )
             except Exception as e:
-                logger.warning(f"Claude API call failed, falling back to mock: {e}")
+                logger.warning(f"Claude API call failed, falling back to local synthesis: {e}")
 
-        # Resilient Mock Fallback
-        mock_text = self._generate_mock_interpretation(cards, user_question)
+        # 5. Resilient local synthesis fallback if all LLM providers are unreachable
+        mock_text = self._generate_mock_interpretation(cards, user_question, rag_context)
         return InterpretResponse(
             interpretation=mock_text,
             created_at=now_iso,
-            is_mock=True
+            is_mock=True,
+            model_used="oracle-fallback",
+            rag_enabled=rag_enabled,
+            rag_sources=rag_sources
         )
 
-    async def _call_gemini(self, user_content: str) -> Optional[str]:
-        # Using Gemini v1beta endpoint
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.gemini_key}"
-        payload = {
-            "contents": [
-                {
-                    "parts": [
-                        {"text": f"{SYSTEM_PROMPT}\n\n{user_content}"}
-                    ]
-                }
-            ],
-            "generationConfig": {
-                "temperature": 0.7,
-                "maxOutputTokens": 300,
-            }
-        }
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            resp = await client.post(url, json=payload)
-            if resp.status_code == 200:
-                data = resp.json()
-                candidates = data.get("candidates", [])
-                if candidates:
-                    content_parts = candidates[0].get("content", {}).get("parts", [])
-                    if content_parts:
-                        return content_parts[0].get("text", "")
-            else:
-                logger.error(f"Gemini error {resp.status_code}: {resp.text}")
-        return None
+    async def _call_gemini_sdk(
+        self,
+        client: genai.Client,
+        model_name: str,
+        user_content: str
+    ) -> Optional[str]:
+        config = types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            temperature=0.7,
+            max_output_tokens=450,
+            thinking_config=types.ThinkingConfig(thinking_budget=0),
+        )
+        response = await client.aio.models.generate_content(
+            model=model_name,
+            contents=user_content,
+            config=config,
+        )
+        return getattr(response, "text", None)
 
     async def _call_claude(self, user_content: str) -> Optional[str]:
         url = "https://api.anthropic.com/v1/messages"
@@ -117,13 +192,13 @@ class AIService:
         }
         payload = {
             "model": "claude-3-haiku-20240307",
-            "max_tokens": 300,
+            "max_tokens": 350,
             "system": SYSTEM_PROMPT,
             "messages": [
                 {"role": "user", "content": user_content}
             ]
         }
-        async with httpx.AsyncClient(timeout=8.0) as client:
+        async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.post(url, headers=headers, json=payload)
             if resp.status_code == 200:
                 data = resp.json()
@@ -132,40 +207,44 @@ class AIService:
                     return contents[0].get("text", "")
         return None
 
-    def _generate_mock_interpretation(self, cards: list[SpreadCard], user_question: Optional[str]) -> str:
+    def _generate_mock_interpretation(
+        self,
+        cards: list[SpreadCard],
+        user_question: Optional[str],
+        rag_context: Optional[dict[str, Any]] = None
+    ) -> str:
         """
-        Generates a contextual, empathetic 4-sentence interpretation strictly abiding
-        by the 3 to 5 sentences rule and formatting key takeaways in bold.
+        Resilient 4-sentence fallback using retrieved Pinecone meanings if available.
         """
+        drawn_records = (rag_context or {}).get("drawn_records", {})
+
+        def get_meaning(card: SpreadCard) -> str:
+            meta = drawn_records.get(card.id, {})
+            m = meta.get("upright") if card.orientation == "upright" else meta.get("reversed")
+            return (m or card.meaning).lower().rstrip(".")
+
         c1 = cards[0] if len(cards) > 0 else None
         c2 = cards[1] if len(cards) > 1 else None
         c3 = cards[2] if len(cards) > 2 else None
 
-        q_intro = f"Regarding your inquiry, \"{user_question}\", " if user_question else ""
+        q_intro = f"Regarding your inquiry, \"{user_question.strip()}\", " if user_question and user_question.strip() else ""
 
-        # Sentence 1: Foundation / Past / Situation
         s1 = (
-            f"{q_intro}Your journey is anchored by **{c1.name} ({c1.orientation})**, showing that **{c1.meaning.lower().rstrip('.')}** "
-            f"has set the current emotional and energetic foundation."
-            if c1 else "Your path begins with a strong foundation of reflection."
+            f"{q_intro}Your journey is anchored by **{c1.name} ({c1.orientation})** in {c1.position}, "
+            f"showing that **{get_meaning(c1)}** shapes your foundation."
+            if c1 else "Your path begins with a clear moment of reflection."
         )
-
-        # Sentence 2: Present / Action
         s2 = (
-            f"Presently, the presence of **{c2.name} ({c2.orientation})** calls you to embrace **{c2.meaning.lower().rstrip('.')}** "
-            f"by taking conscious, balanced steps forward."
-            if c2 else "Now is the moment to align your inner focus."
+            f"In the **{c2.position}** position, **{c2.name} ({c2.orientation})** highlights **{get_meaning(c2)}** "
+            f"as an invitation to move forward with steady awareness."
+            if c2 else "Stay attentive to the quiet signals around your current choices."
         )
-
-        # Sentence 3: Outcome / Future
         s3 = (
-            f"Looking ahead, **{c3.name} ({c3.orientation})** illuminates a path toward **{c3.meaning.lower().rstrip('.')}**, "
-            f"promising meaningful transformation if you remain true to your intuition."
-            if c3 else "A positive resolution will unfold naturally."
+            f"Looking toward **{c3.position}**, **{c3.name} ({c3.orientation})** points toward **{get_meaning(c3)}**, "
+            f"offering meaningful clarity as events unfold."
+            if c3 else "A balanced outcome will emerge through patience and honesty."
         )
-
-        # Sentence 4: Key Takeaway / Encouragement
-        s4 = "Trust your inner wisdom and take **grounded, intentional action** as these energies unfold."
+        s4 = "Trust your intuition and take **grounded, intentional steps** aligned with what matters most."
 
         return f"{s1} {s2} {s3} {s4}"
 

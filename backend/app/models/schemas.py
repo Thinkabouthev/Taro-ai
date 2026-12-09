@@ -42,6 +42,9 @@ class InterpretResponse(BaseModel):
     interpretation: str
     created_at: str
     is_mock: bool = False
+    model_used: Optional[str] = None
+    rag_enabled: bool = False
+    rag_sources: list[str] = Field(default_factory=list)
 
 
 # Non-AI feature schemas: Auth, History, Settings

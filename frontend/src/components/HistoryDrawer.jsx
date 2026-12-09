@@ -19,6 +19,7 @@ export default function HistoryDrawer({
     all: history.length,
     three_card: history.filter(i => (i.cards?.length === 3 || i.spread_type === 'three_card')).length,
     one_card: history.filter(i => (i.cards?.length === 1 || i.spread_type === 'one_card')).length,
+    celtic_cross: history.filter(i => (i.cards?.length === 10 || i.spread_type === 'celtic_cross')).length,
     favorites: history.filter(i => Boolean(i.is_favorite)).length,
   };
 
@@ -29,6 +30,9 @@ export default function HistoryDrawer({
     }
     if (filter === 'one_card') {
       return item.spread_type === 'one_card' || item.cards?.length === 1;
+    }
+    if (filter === 'celtic_cross') {
+      return item.spread_type === 'celtic_cross' || item.cards?.length === 10;
     }
     if (filter === 'favorites') {
       return Boolean(item.is_favorite);
@@ -56,7 +60,7 @@ export default function HistoryDrawer({
             History
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            Last 50 readings · saved in this browser
+            Last 50 readings · synced with your session
           </p>
         </div>
 
@@ -95,6 +99,19 @@ export default function HistoryDrawer({
           >
             1 card {counts.one_card > 0 && `(${counts.one_card})`}
           </button>
+          {counts.celtic_cross > 0 && (
+            <button
+              type="button"
+              onClick={() => setFilter('celtic_cross')}
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-all cursor-pointer ${
+                filter === 'celtic_cross'
+                  ? 'bg-black text-white'
+                  : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              Celtic Cross ({counts.celtic_cross})
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setFilter('favorites')}
@@ -123,7 +140,8 @@ export default function HistoryDrawer({
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {filteredHistory.map((item) => {
-            const cardCount = item.cards?.length || 3;
+            const cardList = item.cards || [];
+            const cardCount = cardList.length || 3;
             const isFav = Boolean(item.is_favorite);
 
             return (
@@ -132,15 +150,20 @@ export default function HistoryDrawer({
                 onClick={() => onSelectReading && onSelectReading(item)}
                 className="bg-white border border-gray-200 hover:border-gray-400 rounded-2xl p-5 flex flex-col justify-between cursor-pointer transition-all min-h-[170px] shadow-2xs group relative"
               >
-                {/* Top: Mini Card Icons & Favorite Star */}
+                {/* Top: Mini Card Thumbnails & Favorite Star */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1">
-                    {Array.from({ length: Math.min(cardCount, 3) }).map((_, i) => (
+                    {cardList.slice(0, 3).map((c, i) => (
                       <div
-                        key={i}
-                        className="w-5 h-7 border border-gray-300 rounded bg-gray-50 overflow-hidden flex items-center justify-center text-[7px] text-gray-400 font-bold"
+                        key={c.id + i}
+                        title={`${c.name}${c.orientation === 'reversed' ? ' (Reversed)' : ''}`}
+                        className="w-5 h-7 border border-gray-200 rounded bg-gray-50 overflow-hidden flex items-center justify-center"
                       >
-                        {i + 1}
+                        <img
+                          src={c.image_url || `/cards/${c.id}.jpg`}
+                          alt={c.name}
+                          className={`w-full h-full object-cover ${c.orientation === 'reversed' ? 'rotate-180' : ''}`}
+                        />
                       </div>
                     ))}
                     {cardCount > 3 && (
@@ -185,7 +208,7 @@ export default function HistoryDrawer({
                 {/* Question or Default Title */}
                 <div className="my-3">
                   <h3 className="font-semibold text-sm text-gray-900 line-clamp-2">
-                    {item.question ? item.question : 'No question'}
+                    {item.question ? item.question : 'Open general reading'}
                   </h3>
                 </div>
 

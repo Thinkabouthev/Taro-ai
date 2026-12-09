@@ -5,6 +5,7 @@ import SpreadBoard from './components/SpreadBoard';
 import InterpretationView from './components/InterpretationView';
 import HistoryDrawer from './components/HistoryDrawer';
 import CardsGallery from './components/CardsGallery';
+import SettingsModal from './components/SettingsModal';
 import Toast from './components/Toast';
 import {
   initSession,
@@ -14,7 +15,9 @@ import {
   saveRemoteReading,
   deleteRemoteReading,
   clearRemoteHistory,
-  toggleRemoteFavorite
+  toggleRemoteFavorite,
+  fetchUserSettings,
+  saveUserSettings
 } from './services/api';
 import {
   getHistory,
@@ -34,16 +37,20 @@ export default function App() {
   const [isDrawing, setIsDrawing] = useState(false);
   const [isInterpreting, setIsInterpreting] = useState(false);
 
-  // Interpretation state
+  // Interpretation & RAG state
   const [interpretation, setInterpretation] = useState('');
   const [createdAt, setCreatedAt] = useState('');
   const [isMock, setIsMock] = useState(false);
+  const [modelUsed, setModelUsed] = useState('');
+  const [ragEnabled, setRagEnabled] = useState(false);
+  const [ragSources, setRagSources] = useState([]);
   const [errorMessage, setErrorMessage] = useState('');
 
-  // History & Gallery modal state
+  // History, Gallery & Settings modal state
   const [history, setHistory] = useState([]);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   // Toast feedback state
   const [toast, setToast] = useState(null);
@@ -52,11 +59,24 @@ export default function App() {
     setToast(toastData);
   };
 
-  // Load user session & history on mount
+  // Load user session, preferences & history on mount
   useEffect(() => {
     const loadInitialData = async () => {
       await initSession();
-      const remoteHistory = await fetchRemoteHistory();
+      const [remoteHistory, userSettings] = await Promise.all([
+        fetchRemoteHistory(),
+        fetchUserSettings()
+      ]);
+
+      if (userSettings) {
+        if (userSettings.default_spread_type) {
+          setSpreadType(userSettings.default_spread_type);
+        }
+        if (userSettings.default_position_theme) {
+          setPositionTheme(userSettings.default_position_theme);
+        }
+      }
+
       if (remoteHistory && Array.isArray(remoteHistory)) {
         setHistory(remoteHistory);
       } else {
@@ -74,33 +94,33 @@ export default function App() {
     setPositionTheme(newTheme);
   };
 
-  // Draw cards and request AI interpretation end-to-end
-  const handleDrawAndInterpret = async () => {
-    setIsDrawing(true);
+  const handleSaveSettings = async (newSettings) => {
+    const saved = await saveUserSettings(newSettings);
+    if (saved.default_spread_type) setSpreadType(saved.default_spread_type);
+    if (saved.default_position_theme) setPositionTheme(saved.default_position_theme);
+    showToast({ message: 'Reading preferences saved', type: 'success' });
+  };
+
+  // Helper to run interpretation and persist reading
+  const runInterpretationForCards = async (drawnCards, activeSpreadId, activeSpreadType, activeTheme) => {
     setIsInterpreting(true);
-    setInterpretation('');
     setErrorMessage('');
 
-    const count = spreadType === 'one_card' ? 1 : spreadType === 'celtic_cross' ? 10 : 3;
-
     try {
-      const data = await drawSpread(spreadType, count, positionTheme);
-      setCards(data.cards);
-      setSpreadId(data.spread_id);
-      setFlippedIndices(Array.from({ length: count }, (_, i) => i));
-
-      // Trigger AI interpretation
-      const res = await interpretSpread(data.cards, question);
+      const res = await interpretSpread(drawnCards, question);
       setInterpretation(res.interpretation);
       setCreatedAt(res.created_at);
       setIsMock(Boolean(res.is_mock));
+      setModelUsed(res.model_used || '');
+      setRagEnabled(Boolean(res.rag_enabled));
+      setRagSources(res.rag_sources || []);
 
       const newReading = {
-        spread_id: data.spread_id || 'spread-' + Date.now(),
-        spread_type: spreadType,
-        position_theme: positionTheme,
+        spread_id: activeSpreadId || 'spread-' + Date.now(),
+        spread_type: activeSpreadType,
+        position_theme: activeTheme,
         question: question.trim(),
-        cards: data.cards,
+        cards: drawnCards,
         interpretation: res.interpretation,
         created_at: res.created_at,
         is_mock: res.is_mock,
@@ -112,14 +132,56 @@ export default function App() {
       const updated = saveReading(newReading);
       setHistory(updated);
 
-      showToast({ message: 'Reading saved to your history', type: 'success' });
+      showToast({
+        message: res.rag_enabled
+          ? 'RAG reading synthesized & saved to history'
+          : 'Reading saved to your history',
+        type: 'success'
+      });
     } catch (err) {
-      console.error('Failed to draw or interpret spread', err);
+      console.error('Failed to interpret spread', err);
       setErrorMessage(err.message || 'Unable to generate interpretation. Please try again.');
       showToast({ message: 'Failed to generate interpretation', type: 'error' });
     } finally {
+      setIsInterpreting(false);
+    }
+  };
+
+  // Draw cards and request AI interpretation end-to-end
+  const handleDrawAndInterpret = async () => {
+    setIsDrawing(true);
+    setIsInterpreting(true);
+    setInterpretation('');
+    setErrorMessage('');
+    setModelUsed('');
+    setRagEnabled(false);
+    setRagSources([]);
+
+    const count = spreadType === 'one_card' ? 1 : spreadType === 'celtic_cross' ? 10 : 3;
+
+    try {
+      const data = await drawSpread(spreadType, count, positionTheme);
+      setCards(data.cards);
+      setSpreadId(data.spread_id);
+      setFlippedIndices(Array.from({ length: count }, (_, i) => i));
+      setIsDrawing(false);
+
+      await runInterpretationForCards(data.cards, data.spread_id, spreadType, positionTheme);
+    } catch (err) {
+      console.error('Failed to draw or interpret spread', err);
+      setErrorMessage(err.message || 'Unable to draw spread. Please try again.');
+      showToast({ message: 'Failed to draw spread', type: 'error' });
       setIsDrawing(false);
       setIsInterpreting(false);
+    }
+  };
+
+  // Retry interpreting existing drawn cards if interpretation failed
+  const handleRetryInterpretation = async () => {
+    if (cards.length > 0) {
+      await runInterpretationForCards(cards, spreadId, spreadType, positionTheme);
+    } else {
+      await handleDrawAndInterpret();
     }
   };
 
@@ -129,6 +191,14 @@ export default function App() {
     );
   };
 
+  const handleRevealAll = () => {
+    if (flippedIndices.length === cards.length) {
+      setFlippedIndices([]);
+    } else {
+      setFlippedIndices(cards.map((_, i) => i));
+    }
+  };
+
   const handleSelectHistoryReading = (reading) => {
     setCards(reading.cards || []);
     setSpreadId(reading.spread_id);
@@ -136,30 +206,30 @@ export default function App() {
     setInterpretation(reading.interpretation || '');
     setCreatedAt(reading.created_at || reading.savedAt);
     setIsMock(Boolean(reading.is_mock));
+    setModelUsed('');
+    setRagEnabled(false);
+    setRagSources([]);
     setSpreadType(reading.spread_type || 'three_card');
     setFlippedIndices(Array.from({ length: reading.cards?.length || 3 }, (_, i) => i));
-    if (reading.position_theme) {
-      setPositionTheme(reading.position_theme);
-    }
+    if (reading.position_theme) setPositionTheme(reading.position_theme);
     setIsHistoryOpen(false);
   };
 
   const handleDeleteHistoryReading = async (id) => {
-    await deleteRemoteReading(id);
     const updated = deleteReading(id);
     setHistory(updated);
-    showToast({ message: 'Reading removed from history', type: 'info' });
+    await deleteRemoteReading(id);
+    showToast({ message: 'Reading deleted', type: 'info' });
   };
 
   const handleClearHistory = async () => {
+    const updated = clearHistory();
+    setHistory(updated);
     await clearRemoteHistory();
-    clearHistory();
-    setHistory([]);
-    showToast({ message: 'All reading history cleared', type: 'info' });
+    showToast({ message: 'All history cleared', type: 'info' });
   };
 
   const handleToggleFavorite = async (id, forcedStatus) => {
-    // Optimistically update local state & storage
     const updated = toggleFavoriteLocal(id, forcedStatus);
     setHistory(updated);
 
@@ -184,6 +254,9 @@ export default function App() {
     setErrorMessage('');
     setQuestion('');
     setCards([]);
+    setModelUsed('');
+    setRagEnabled(false);
+    setRagSources([]);
     setIsHistoryOpen(false);
   };
 
@@ -199,6 +272,7 @@ export default function App() {
         isHistoryOpen={isHistoryOpen}
         historyCount={history.length}
         onOpenGallery={() => setIsGalleryOpen(true)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
         onNewReading={handleResetNewReading}
       />
 
@@ -224,6 +298,7 @@ export default function App() {
                 cards={cards}
                 flippedIndices={flippedIndices}
                 onFlipCard={handleFlipCard}
+                onRevealAll={handleRevealAll}
                 onDrawNewSpread={handleDrawAndInterpret}
                 isDrawing={isDrawing}
                 isInterpreting={isInterpreting}
@@ -232,6 +307,7 @@ export default function App() {
                 createdAt={createdAt}
                 onBackToNewReading={handleBackToNewReading}
                 spreadType={spreadType}
+                positionTheme={positionTheme}
               />
             </div>
 
@@ -241,11 +317,14 @@ export default function App() {
                 interpretation={interpretation}
                 createdAt={createdAt}
                 isMock={isMock}
+                modelUsed={modelUsed}
+                ragEnabled={ragEnabled}
+                ragSources={ragSources}
                 isLoading={isInterpreting}
                 onNewReading={handleResetNewReading}
                 onShowToast={showToast}
                 errorMessage={errorMessage}
-                onRetry={handleDrawAndInterpret}
+                onRetry={handleRetryInterpretation}
               />
             </div>
           </div>
@@ -262,6 +341,8 @@ export default function App() {
                 isDrawing={isDrawing}
                 spreadType={spreadType}
                 onSelectSpreadType={handleSpreadTypeChange}
+                positionTheme={positionTheme}
+                onSelectPositionTheme={handleThemeChange}
               />
             </div>
 
@@ -278,6 +359,7 @@ export default function App() {
                 question={question}
                 createdAt={createdAt}
                 spreadType={spreadType}
+                positionTheme={positionTheme}
               />
             </div>
           </div>
@@ -286,13 +368,22 @@ export default function App() {
 
       {/* Clean Minimalist Footer */}
       <footer className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 text-xs text-gray-400">
-        <p>Free · No sign-up · History stays in your browser</p>
+        <p>Powered by Pinecone RAG &amp; Gemini · History synced to your session</p>
       </footer>
 
       {/* 78-Card Encyclopedia Modal */}
       <CardsGallery
         isOpen={isGalleryOpen}
         onClose={() => setIsGalleryOpen(false)}
+      />
+
+      {/* Reading Preferences Modal */}
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        spreadType={spreadType}
+        positionTheme={positionTheme}
+        onSave={handleSaveSettings}
       />
 
       {/* Toast Feedback */}
