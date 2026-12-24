@@ -1,5 +1,6 @@
 import React from 'react';
 import { Sparkles, Loader2 } from 'lucide-react';
+import { useI18n } from '../i18n/index.jsx';
 
 export default function QuestionInput({
   question,
@@ -12,27 +13,43 @@ export default function QuestionInput({
   positionTheme = 'past_present_future',
   onSelectPositionTheme
 }) {
+  const { t } = useI18n();
+
   const SPREAD_OPTIONS = [
-    { id: 'one_card', label: '1 card', desc: 'Quick daily reflection' },
-    { id: 'three_card', label: '3 cards', desc: positionTheme === 'situation_action_outcome' ? 'Situation · Action · Outcome' : 'Past · Present · Future' },
-    { id: 'celtic_cross', label: 'Celtic Cross', desc: 'In-depth 10-card spread' }
+    { id: 'one_card', label: t('questionInput.spreads.one_card.label'), desc: t('questionInput.spreads.one_card.desc') },
+    {
+      id: 'three_card',
+      label: positionTheme === 'situation_action_outcome'
+        ? t('questionInput.spreads.three_card_sao.label')
+        : t('questionInput.spreads.three_card_ppf.label'),
+      desc: positionTheme === 'situation_action_outcome'
+        ? t('questionInput.spreads.three_card_sao.desc')
+        : t('questionInput.spreads.three_card_ppf.desc')
+    },
+    { id: 'celtic_cross', label: t('questionInput.spreads.celtic_cross.label'), desc: t('questionInput.spreads.celtic_cross.desc') }
   ];
+
+  const drawLabel = spreadType === 'one_card'
+    ? t('questionInput.drawOne')
+    : spreadType === 'celtic_cross'
+    ? t('questionInput.drawTen')
+    : t('questionInput.drawThree');
 
   return (
     <div className="w-full">
       {/* Title & Subtitle */}
       <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight">
-        New reading
+        {t('questionInput.title')}
       </h1>
       <p className="text-sm text-gray-500 mt-2">
-        Pick a spread, ask a question and get an AI interpretation in seconds.
+        {t('questionInput.subtitle')}
       </p>
 
       {/* Spread Type Selector */}
       <div className="mt-8">
         <div className="flex items-center justify-between mb-2.5">
           <label className="block text-xs font-semibold text-gray-700">
-            Spread type
+            {t('questionInput.spreadTypeLabel')}
           </label>
           <span className="text-[11px] text-gray-400">
             {SPREAD_OPTIONS.find(s => s.id === spreadType)?.desc}
@@ -59,8 +76,8 @@ export default function QuestionInput({
 
         {/* 3-card Theme Switcher */}
         {spreadType === 'three_card' && onSelectPositionTheme && (
-          <div className="flex items-center gap-2 mt-3">
-            <span className="text-[11px] text-gray-400">Positions:</span>
+          <div className="flex flex-wrap items-center gap-2 mt-3">
+            <span className="text-[11px] text-gray-400">{t('questionInput.positionsLabel')}</span>
             <button
               type="button"
               disabled={disabled || isDrawing}
@@ -71,7 +88,7 @@ export default function QuestionInput({
                   : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'
               }`}
             >
-              Past · Present · Future
+              {t('questionInput.themes.past_present_future')}
             </button>
             <button
               type="button"
@@ -83,7 +100,7 @@ export default function QuestionInput({
                   : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'
               }`}
             >
-              Situation · Action · Outcome
+              {t('questionInput.themes.situation_action_outcome')}
             </button>
           </div>
         )}
@@ -92,7 +109,7 @@ export default function QuestionInput({
       {/* Your Question Input */}
       <div className="mt-6">
         <label className="block text-xs font-semibold text-gray-700 mb-2">
-          Your question (optional)
+          {t('questionInput.questionLabel')}
         </label>
         <div className="relative">
           <textarea
@@ -101,12 +118,12 @@ export default function QuestionInput({
             onChange={(e) => setQuestion(e.target.value)}
             disabled={disabled || isDrawing}
             rows={4}
-            placeholder="e.g. What should I focus on this week?"
+            placeholder={t('questionInput.questionPlaceholder')}
             className="w-full p-3.5 bg-white border border-gray-200 rounded-xl text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900 transition-all resize-y"
           />
         </div>
         <p className="text-xs text-gray-400 mt-2">
-          A specific question gives a more personal interpretation
+          {t('questionInput.questionHint')}
         </p>
       </div>
 
@@ -122,12 +139,12 @@ export default function QuestionInput({
             {isDrawing ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Drawing cards...</span>
+                <span>{t('questionInput.drawingButton')}</span>
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4 text-gray-300" />
-                <span>Draw {spreadType === 'one_card' ? '1 card' : spreadType === 'celtic_cross' ? '10 cards' : '3 cards'}</span>
+                <span>{drawLabel}</span>
               </>
             )}
           </button>

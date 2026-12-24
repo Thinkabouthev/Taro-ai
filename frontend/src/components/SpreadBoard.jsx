@@ -1,6 +1,7 @@
 import React from 'react';
 import { RefreshCw, Eye } from 'lucide-react';
 import TarotCard from './TarotCard';
+import { useI18n } from '../i18n/index.jsx';
 
 export default function SpreadBoard({
   cards = [],
@@ -17,25 +18,25 @@ export default function SpreadBoard({
   spreadType = 'three_card',
   positionTheme = 'past_present_future'
 }) {
+  const { t, dateLocale } = useI18n();
+
   // Page 2: Spread result view
   if (hasInterpretation || isInterpreting) {
-    const formattedDate = createdAt
-      ? new Date(createdAt).toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        }) + ' · ' + new Date(createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
-      : new Date().toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        }) + ' · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+    const dateObj = createdAt ? new Date(createdAt) : new Date();
+    const formattedDate =
+      dateObj.toLocaleDateString(dateLocale, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }) +
+      ' · ' +
+      dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
     const spreadTitle = cards.length === 1
-      ? 'Single-card reading'
+      ? t('spreadBoard.titles.one_card')
       : cards.length === 10
-      ? 'Celtic Cross spread'
-      : 'Three-card spread';
+      ? t('spreadBoard.titles.celtic_cross')
+      : t('spreadBoard.titles.three_card');
 
     const allRevealed = flippedIndices && cards.length > 0 && flippedIndices.length === cards.length;
 
@@ -49,7 +50,7 @@ export default function SpreadBoard({
               onClick={onBackToNewReading}
               className="text-xs text-gray-500 hover:text-gray-900 flex items-center gap-1 font-medium cursor-pointer"
             >
-              ‹ Back to new reading
+              {t('spreadBoard.backToNewReading')}
             </button>
           ) : <div />}
 
@@ -61,7 +62,7 @@ export default function SpreadBoard({
                 className="px-2.5 py-1 text-xs font-medium text-gray-600 hover:text-gray-900 bg-white border border-gray-200 hover:border-gray-300 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
               >
                 <Eye className="w-3.5 h-3.5" />
-                <span>{allRevealed ? 'Hide cards' : 'Reveal all'}</span>
+                <span>{allRevealed ? t('spreadBoard.hideCards') : t('spreadBoard.revealAll')}</span>
               </button>
             )}
             {onDrawNewSpread && (
@@ -72,7 +73,7 @@ export default function SpreadBoard({
                 className="px-2.5 py-1 text-xs font-medium text-gray-600 hover:text-gray-900 disabled:opacity-50 bg-white border border-gray-200 hover:border-gray-300 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isDrawing ? 'animate-spin' : ''}`} />
-                <span>Redraw</span>
+                <span>{t('spreadBoard.redraw')}</span>
               </button>
             )}
           </div>
@@ -85,7 +86,7 @@ export default function SpreadBoard({
               {spreadTitle}
             </h1>
             <p className="text-sm text-gray-600 font-medium mt-1">
-              {question && question.trim() ? `“${question.trim()}”` : 'Open general guidance reading'}
+              {question && question.trim() ? `“${question.trim()}”` : t('spreadBoard.openReading')}
             </p>
           </div>
           <span className="text-xs text-gray-400 whitespace-nowrap">
@@ -128,31 +129,23 @@ export default function SpreadBoard({
     ? ['SITUATION', 'ACTION', 'OUTCOME']
     : ['PAST', 'PRESENT', 'FUTURE'];
 
-  const previewTitle = isOneCard
-    ? 'Card of the Day'
+  const previewKey = isOneCard
+    ? 'one_card'
     : isCeltic
-    ? 'Celtic Cross · 10 Cards'
+    ? 'celtic_cross'
     : isSituationTheme
-    ? 'Situation · Action · Outcome'
-    : 'Past · Present · Future';
-
-  const previewSubtitle = isOneCard
-    ? 'Quick reflection for immediate clarity'
-    : isCeltic
-    ? 'Comprehensive spread for deep life inquiries'
-    : isSituationTheme
-    ? 'Action-oriented spread for practical decisions'
-    : 'The most popular spread for everyday questions';
+    ? 'sao'
+    : 'ppf';
 
   return (
     <div className="w-full bg-[#fbfbfb] border border-gray-200 rounded-2xl p-6 sm:p-8 flex flex-col justify-between min-h-[460px]">
       {/* Header */}
       <div>
         <h3 className="font-semibold text-base text-gray-900">
-          {previewTitle}
+          {t(`spreadBoard.preview.${previewKey}.title`)}
         </h3>
         <p className="text-xs text-gray-500 mt-0.5">
-          {previewSubtitle}
+          {t(`spreadBoard.preview.${previewKey}.subtitle`)}
         </p>
       </div>
 
@@ -168,7 +161,7 @@ export default function SpreadBoard({
           <div key={pos} className="flex flex-col items-center">
             <div className="w-full aspect-[2/3.2] rounded-xl border border-dashed border-gray-300 bg-white" />
             <span className="text-[9px] sm:text-[10px] font-semibold text-gray-400 text-center tracking-wider mt-2 uppercase truncate max-w-full">
-              {pos}
+              {t(`spreadBoard.slots.${pos}`)}
             </span>
           </div>
         ))}
@@ -176,7 +169,7 @@ export default function SpreadBoard({
 
       {/* Bottom Text */}
       <p className="text-xs text-gray-400 text-center">
-        Cards appear here after you draw
+        {t('spreadBoard.emptyHint')}
       </p>
     </div>
   );

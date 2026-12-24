@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Star, Trash2 } from 'lucide-react';
+import { useI18n } from '../i18n/index.jsx';
 
 export default function HistoryDrawer({
   isOpen,
@@ -10,6 +11,7 @@ export default function HistoryDrawer({
   onClearHistory,
   onToggleFavorite
 }) {
+  const { t, translateCardName, dateLocale } = useI18n();
   const [filter, setFilter] = useState('all');
 
   if (!isOpen) return null;
@@ -41,14 +43,14 @@ export default function HistoryDrawer({
   });
 
   const formatDate = (dateStr) => {
-    if (!dateStr) return 'Recently';
+    if (!dateStr) return t('history.recently');
     const date = new Date(dateStr);
     const now = new Date();
     const isToday = date.toDateString() === now.toDateString();
     if (isToday) {
-      return `Today, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+      return `${t('history.today')}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`;
     }
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return date.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric' });
   };
 
   return (
@@ -57,10 +59,10 @@ export default function HistoryDrawer({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
         <div>
           <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight">
-            History
+            {t('history.title')}
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            Last 50 readings · synced with your session
+            {t('history.subtitle')}
           </p>
         </div>
 
@@ -75,7 +77,7 @@ export default function HistoryDrawer({
                 : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'
             }`}
           >
-            All {counts.all > 0 && `(${counts.all})`}
+            {t('history.filters.all')} {counts.all > 0 && `(${counts.all})`}
           </button>
           <button
             type="button"
@@ -86,7 +88,7 @@ export default function HistoryDrawer({
                 : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'
             }`}
           >
-            3 cards {counts.three_card > 0 && `(${counts.three_card})`}
+            {t('history.filters.three_card')} {counts.three_card > 0 && `(${counts.three_card})`}
           </button>
           <button
             type="button"
@@ -97,7 +99,7 @@ export default function HistoryDrawer({
                 : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'
             }`}
           >
-            1 card {counts.one_card > 0 && `(${counts.one_card})`}
+            {t('history.filters.one_card')} {counts.one_card > 0 && `(${counts.one_card})`}
           </button>
           {counts.celtic_cross > 0 && (
             <button
@@ -109,7 +111,7 @@ export default function HistoryDrawer({
                   : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'
               }`}
             >
-              Celtic Cross ({counts.celtic_cross})
+              {t('history.filters.celtic_cross')} ({counts.celtic_cross})
             </button>
           )}
           <button
@@ -121,7 +123,7 @@ export default function HistoryDrawer({
                 : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'
             }`}
           >
-            <span>Favorites</span>
+            <span>{t('history.filters.favorites')}</span>
             {counts.favorites > 0 && <span>({counts.favorites})</span>}
           </button>
         </div>
@@ -130,11 +132,11 @@ export default function HistoryDrawer({
       {/* History Grid */}
       {filteredHistory.length === 0 ? (
         <div className="text-center py-20 border border-dashed border-gray-200 rounded-2xl bg-gray-50/50">
-          <p className="text-sm text-gray-600 font-medium">No readings found</p>
+          <p className="text-sm text-gray-600 font-medium">{t('history.emptyTitle')}</p>
           <p className="text-xs text-gray-400 mt-1">
             {filter === 'favorites'
-              ? 'Star a reading to save it to your favorites.'
-              : 'Readings you perform will appear here automatically.'}
+              ? t('history.emptyFavorites')
+              : t('history.emptyDefault')}
           </p>
         </div>
       ) : (
@@ -153,19 +155,22 @@ export default function HistoryDrawer({
                 {/* Top: Mini Card Thumbnails & Favorite Star */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1">
-                    {cardList.slice(0, 3).map((c, i) => (
-                      <div
-                        key={c.id + i}
-                        title={`${c.name}${c.orientation === 'reversed' ? ' (Reversed)' : ''}`}
-                        className="w-5 h-7 border border-gray-200 rounded bg-gray-50 overflow-hidden flex items-center justify-center"
-                      >
-                        <img
-                          src={c.image_url || `/cards/${c.id}.jpg`}
-                          alt={c.name}
-                          className={`w-full h-full object-cover ${c.orientation === 'reversed' ? 'rotate-180' : ''}`}
-                        />
-                      </div>
-                    ))}
+                    {cardList.slice(0, 3).map((c, i) => {
+                      const cName = translateCardName(c.id, c.name);
+                      return (
+                        <div
+                          key={c.id + i}
+                          title={`${cName}${c.orientation === 'reversed' ? ` (${t('tarotCard.reversed')})` : ''}`}
+                          className="w-5 h-7 border border-gray-200 rounded bg-gray-50 overflow-hidden flex items-center justify-center"
+                        >
+                          <img
+                            src={c.image_url || `/cards/${c.id}.jpg`}
+                            alt={cName}
+                            className={`w-full h-full object-cover ${c.orientation === 'reversed' ? 'rotate-180' : ''}`}
+                          />
+                        </div>
+                      );
+                    })}
                     {cardCount > 3 && (
                       <span className="text-[10px] text-gray-400 ml-0.5">+{cardCount - 3}</span>
                     )}
@@ -179,7 +184,7 @@ export default function HistoryDrawer({
                         if (onDeleteReading) onDeleteReading(item.spread_id);
                       }}
                       className="p-1 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                      title="Delete reading"
+                      title={t('history.deleteTitle')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -192,7 +197,7 @@ export default function HistoryDrawer({
                         if (onToggleFavorite) onToggleFavorite(item.spread_id, !isFav);
                       }}
                       className="p-1 text-gray-400 hover:text-amber-500 transition-colors cursor-pointer"
-                      title={isFav ? 'Remove from favorites' : 'Add to favorites'}
+                      title={isFav ? t('history.removeFavorite') : t('history.addFavorite')}
                     >
                       <Star
                         className={`w-4 h-4 transition-transform active:scale-125 ${
@@ -208,17 +213,17 @@ export default function HistoryDrawer({
                 {/* Question or Default Title */}
                 <div className="my-3">
                   <h3 className="font-semibold text-sm text-gray-900 line-clamp-2">
-                    {item.question ? item.question : 'Open general reading'}
+                    {item.question ? item.question : t('history.openReading')}
                   </h3>
                 </div>
 
                 {/* Bottom Metadata */}
                 <div className="text-xs text-gray-400 flex items-center justify-between">
                   <span>
-                    {cardCount} {cardCount === 1 ? 'card' : 'cards'} · {formatDate(item.savedAt || item.created_at)}
+                    {cardCount} {cardCount === 1 ? t('history.cardSingular') : t('history.cardPlural')} · {formatDate(item.savedAt || item.created_at)}
                   </span>
                   <span className="text-gray-400 group-hover:text-gray-900 transition-colors text-[11px] font-medium">
-                    View →
+                    {t('history.view')}
                   </span>
                 </div>
               </div>
@@ -233,13 +238,13 @@ export default function HistoryDrawer({
           <button
             type="button"
             onClick={() => {
-              if (window.confirm('Clear all local and saved reading history?')) {
+              if (window.confirm(t('history.clearConfirm'))) {
                 onClearHistory();
               }
             }}
             className="text-xs text-gray-400 hover:text-red-600 transition-colors cursor-pointer"
           >
-            Clear all history
+            {t('history.clearAll')}
           </button>
         </div>
       )}

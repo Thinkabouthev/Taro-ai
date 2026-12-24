@@ -97,7 +97,8 @@ async def interpret_spread(request: InterpretRequest):
     try:
         return await ai_service.interpret_spread(
             cards=request.cards,
-            user_question=request.user_question
+            user_question=request.user_question,
+            lang=request.lang
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Interpretation failed: {str(e)}")

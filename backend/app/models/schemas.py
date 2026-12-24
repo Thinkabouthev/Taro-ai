@@ -36,6 +36,7 @@ class SpreadResponse(BaseModel):
 class InterpretRequest(BaseModel):
     cards: list[SpreadCard]
     user_question: Optional[str] = None
+    lang: Literal["en", "ru", "kk"] = "en"
 
 
 class InterpretResponse(BaseModel):

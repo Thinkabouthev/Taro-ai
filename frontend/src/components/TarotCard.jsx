@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Eye } from 'lucide-react';
+import { useI18n } from '../i18n/index.jsx';
 
 const NUM_TO_WORD = {
   '1': 'ace', '2': 'two', '3': 'three', '4': 'four', '5': 'five',
@@ -13,11 +14,15 @@ const WORD_TO_NUM = {
 };
 
 export default function TarotCard({ card, isFlipped = true, onFlip, index = 0 }) {
+  const { t, translateCardName, translatePosition } = useI18n();
   const [imageError, setImageError] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [currentSrcIndex, setCurrentSrcIndex] = useState(0);
 
   const isReversed = card?.orientation === 'reversed';
+  const displayName = translateCardName(card?.id, card?.name);
+  const defaultPos = index === 0 ? 'Past' : index === 1 ? 'Present' : 'Future';
+  const displayPosition = translatePosition(card?.position || defaultPos, defaultPos);
 
   // Build candidate image paths
   const getCandidateSources = () => {
@@ -74,7 +79,7 @@ export default function TarotCard({ card, isFlipped = true, onFlip, index = 0 })
       {/* Position Label on Top */}
       <div className="mb-2">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
-          {card?.position || (index === 0 ? 'PAST' : index === 1 ? 'PRESENT' : 'FUTURE')}
+          {displayPosition}
         </span>
       </div>
 
@@ -91,7 +96,7 @@ export default function TarotCard({ card, isFlipped = true, onFlip, index = 0 })
                 <div className="w-10 h-10 border border-purple-400/30 rotate-45 flex items-center justify-center" />
               </div>
               <span className="text-[10px] tracking-widest text-amber-200/80 uppercase font-medium">
-                TAROT
+                {t('tarotCard.backLabel')}
               </span>
             </div>
           </div>
@@ -109,7 +114,7 @@ export default function TarotCard({ card, isFlipped = true, onFlip, index = 0 })
               <img
                 key={activeSrc}
                 src={activeSrc}
-                alt={card?.name || 'Tarot Card'}
+                alt={displayName || 'Tarot Card'}
                 onLoad={() => setImageLoaded(true)}
                 onError={handleImageError}
                 className={`w-full h-full object-cover transition-transform duration-500 ${
@@ -120,9 +125,9 @@ export default function TarotCard({ card, isFlipped = true, onFlip, index = 0 })
               /* Fallback if image path not found */
               <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center">
                 <Eye className="w-8 h-8 text-gray-400 mb-2" />
-                <span className="font-semibold text-xs text-gray-800">{card?.name}</span>
+                <span className="font-semibold text-xs text-gray-800">{displayName}</span>
                 {isReversed && (
-                  <span className="text-[10px] text-gray-500 mt-1">Reversed</span>
+                  <span className="text-[10px] text-gray-500 mt-1">{t('tarotCard.reversed')}</span>
                 )}
               </div>
             )}
@@ -130,7 +135,7 @@ export default function TarotCard({ card, isFlipped = true, onFlip, index = 0 })
             {/* Subtle Orientation Watermark Badge */}
             {isReversed && (
               <div className="absolute top-2 right-2 bg-black/70 backdrop-blur-xs text-white text-[9px] font-medium px-2 py-0.5 rounded-md shadow-xs pointer-events-none">
-                Reversed
+                {t('tarotCard.reversed')}
               </div>
             )}
           </div>
@@ -140,13 +145,13 @@ export default function TarotCard({ card, isFlipped = true, onFlip, index = 0 })
       {/* Card Metadata Below */}
       <div className="mt-2.5">
         <h4 className="font-semibold text-sm text-gray-900 leading-tight">
-          {card?.name || '[Card name]'}
+          {displayName}
           {isReversed && (
-            <span className="text-gray-500 font-normal"> · Reversed</span>
+            <span className="text-gray-500 font-normal"> · {t('tarotCard.reversed')}</span>
           )}
         </h4>
         <p className="text-xs text-gray-500 mt-0.5 leading-snug line-clamp-2">
-          {card?.meaning || '[One-line meaning]'}
+          {card?.meaning || ''}
         </p>
       </div>
     </div>

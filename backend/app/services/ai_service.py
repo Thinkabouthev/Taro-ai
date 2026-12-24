@@ -22,6 +22,13 @@ SYSTEM_PROMPT = (
 )
 
 
+LANGUAGE_INSTRUCTIONS = {
+    "en": "English",
+    "ru": "Russian (Русский) — write naturally, empathetically, and idiomatically in Russian",
+    "kk": "Kazakh (Қазақ тілі) — write naturally, empathetically, and idiomatically in Kazakh (Cyrillic script). Translate 'Knight' cards as 'сері' / 'серісі' (e.g. Қылыштар серісі), not 'рыцарь'."
+}
+
+
 class AIService:
     def __init__(self):
         self.gemini_key = settings.GEMINI_API_KEY
@@ -41,7 +48,8 @@ class AIService:
     def _build_rag_prompt(
         cards: list[SpreadCard],
         user_question: Optional[str],
-        rag_context: dict[str, Any]
+        rag_context: dict[str, Any],
+        lang: str = "en"
     ) -> str:
         drawn_records = rag_context.get("drawn_records", {})
         resonant_cards = rag_context.get("resonant_cards", [])
@@ -88,9 +96,12 @@ class AIService:
         else:
             parts.append("Seeker's Question / Intention: Open general guidance reading.")
 
+        target_lang = LANGUAGE_INSTRUCTIONS.get(lang, LANGUAGE_INSTRUCTIONS["en"])
         parts.append(
+            f"Target output language: {target_lang}.\n"
             "Synthesize a personalized, cohesive reading connecting the card positions, orientations, "
             "and retrieved meanings directly to the seeker's intention. "
+            "Write your entire response strictly in the target output language. "
             "Remember: strictly 3 to 5 sentences with **bolded key takeaways**."
         )
         return "\n\n".join(parts)
@@ -98,9 +109,11 @@ class AIService:
     async def interpret_spread(
         self,
         cards: list[SpreadCard],
-        user_question: Optional[str] = None
+        user_question: Optional[str] = None,
+        lang: str = "en"
     ) -> InterpretResponse:
         now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        normalized_lang = lang if lang in ("en", "ru", "kk") else "en"
 
         # 1. Retrieve rich card context & semantic neighbors from Pinecone (RAG)
         rag_context = await rag_service.retrieve_spread_context(cards)
@@ -108,7 +121,7 @@ class AIService:
         rag_sources = rag_context.get("sources", [])
 
         # 2. Construct grounded RAG prompt
-        prompt_text = self._build_rag_prompt(cards, user_question, rag_context)
+        prompt_text = self._build_rag_prompt(cards, user_question, rag_context, lang=normalized_lang)
 
         # 3. Call Google GenAI SDK (fast Flash-Lite models first for serverless speed, then Flash fallbacks)
         fallback_reason: Optional[str] = None
@@ -161,7 +174,7 @@ class AIService:
                 logger.warning(f"Claude API call failed, falling back to local synthesis: {e}")
 
         # 5. Resilient local synthesis fallback if all LLM providers are unreachable
-        mock_text = self._generate_mock_interpretation(cards, user_question, rag_context)
+        mock_text = self._generate_mock_interpretation(cards, user_question, rag_context, lang=normalized_lang)
         return InterpretResponse(
             interpretation=mock_text,
             created_at=now_iso,
@@ -222,7 +235,8 @@ class AIService:
         self,
         cards: list[SpreadCard],
         user_question: Optional[str],
-        rag_context: Optional[dict[str, Any]] = None
+        rag_context: Optional[dict[str, Any]] = None,
+        lang: str = "en"
     ) -> str:
         """
         Resilient 4-sentence fallback using retrieved Pinecone meanings if available.
@@ -237,6 +251,40 @@ class AIService:
         c1 = cards[0] if len(cards) > 0 else None
         c2 = cards[1] if len(cards) > 1 else None
         c3 = cards[2] if len(cards) > 2 else None
+
+        if lang == "ru":
+            q_intro = f"В ответ на ваш запрос «{user_question.strip()}» " if user_question and user_question.strip() else ""
+            s1 = (
+                f"{q_intro}вашу основу формирует карта **{c1.name} ({c1.orientation})** в позиции {c1.position}, отражающая **{get_meaning(c1)}**."
+                if c1 else "Ваш путь начинается с момента ясного внутреннего осмысления."
+            )
+            s2 = (
+                f"В позиции **{c2.position}** карта **{c2.name} ({c2.orientation})** подчеркивает **{get_meaning(c2)}** как ориентир для осознанных шагов."
+                if c2 else "Обратите внимание на знаки вокруг ваших текущих решений."
+            )
+            s3 = (
+                f"В перспективе **{c3.position}** карта **{c3.name} ({c3.orientation})** указывает на **{get_meaning(c3)}** и приносит ясность в развитии событий."
+                if c3 else "Гармоничный результат проявится через терпение и искренность."
+            )
+            s4 = "Доверьтесь своей интуиции и делайте **взвешенные, осознанные шаги** в сторону того, что для вас по-настоящему важно."
+            return f"{s1} {s2} {s3} {s4}"
+
+        if lang == "kk":
+            q_intro = f"«{user_question.strip()}» сұрағыңыз бойынша " if user_question and user_question.strip() else ""
+            s1 = (
+                f"{q_intro}негізгі тірегіңіз {c1.position} орнындағы **{c1.name} ({c1.orientation})** картасы арқылы көрініп, **{get_meaning(c1)}** мәнін ашады."
+                if c1 else "Жолыңыз ішкі ойлану мен айқындық сәтінен басталады."
+            )
+            s2 = (
+                f"**{c2.position}** орнындағы **{c2.name} ({c2.orientation})** картасы сабырлы әрі саналы қадам жасауға бағыттайтын **{get_meaning(c2)}** энергиясын көрсетеді."
+                if c2 else "Қазіргі таңдауларыңыздың айналасындағы белгілерге мұқият болыңыз."
+            )
+            s3 = (
+                f"**{c3.position}** бағытында **{c3.name} ({c3.orientation})** картасы алдағы оқиғаларға айқындық әкелетін **{get_meaning(c3)}** үрдісін меңзейді."
+                if c3 else "Сабыр мен шынайылық арқылы үйлесімді нәтижеге жетесіз."
+            )
+            s4 = "Ішкі түйсігіңізге сеніп, өзіңіз үшін маңызды бағытта **байыпты әрі саналы қадамдар** жасаңыз."
+            return f"{s1} {s2} {s3} {s4}"
 
         q_intro = f"Regarding your inquiry, \"{user_question.strip()}\", " if user_question and user_question.strip() else ""
 

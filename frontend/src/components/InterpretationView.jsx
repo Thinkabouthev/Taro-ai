@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Copy, Check, RefreshCw, AlertCircle } from 'lucide-react';
+import { useI18n } from '../i18n/index.jsx';
 
 export default function InterpretationView({
   interpretation,
@@ -12,6 +13,7 @@ export default function InterpretationView({
   errorMessage,
   onRetry
 }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
@@ -19,7 +21,7 @@ export default function InterpretationView({
     navigator.clipboard.writeText(interpretation);
     setCopied(true);
     if (onShowToast) {
-      onShowToast({ message: 'Interpretation copied to clipboard', type: 'success' });
+      onShowToast({ message: t('toasts.copied'), type: 'success' });
     }
     setTimeout(() => setCopied(false), 2000);
   };
@@ -30,7 +32,7 @@ export default function InterpretationView({
         {/* Header */}
         <div className="flex items-center justify-between gap-2 mb-4">
           <h2 className="font-bold text-base text-gray-900">
-            AI interpretation
+            {t('interpretation.title')}
           </h2>
         </div>
 
@@ -39,7 +41,7 @@ export default function InterpretationView({
           <div className="p-4 bg-red-50 border border-red-200 rounded-xl my-3">
             <div className="flex items-center gap-2 text-red-700 text-sm font-semibold mb-1">
               <AlertCircle className="w-4 h-4" />
-              <span>Failed to generate interpretation</span>
+              <span>{t('interpretation.errorTitle')}</span>
             </div>
             <p className="text-xs text-red-600 mb-3">{errorMessage}</p>
             {onRetry && (
@@ -49,7 +51,7 @@ export default function InterpretationView({
                 className="px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-medium rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Retry</span>
+                <span>{t('interpretation.retry')}</span>
               </button>
             )}
           </div>
@@ -62,7 +64,7 @@ export default function InterpretationView({
             <div className="h-2.5 bg-gray-200 rounded-full w-full animate-pulse mt-4" />
             <div className="h-2.5 bg-gray-200 rounded-full w-9/12 animate-pulse" />
             <p className="text-xs text-gray-400 mt-4">
-              Interpreting your spread...
+              {t('interpretation.loading')}
             </p>
           </div>
         ) : interpretation ? (
@@ -87,12 +89,12 @@ export default function InterpretationView({
             {copied ? (
               <>
                 <Check className="w-4 h-4 text-emerald-600" />
-                <span>Copied</span>
+                <span>{t('interpretation.copied')}</span>
               </>
             ) : (
               <>
                 <Copy className="w-4 h-4 text-gray-500" />
-                <span>Copy</span>
+                <span>{t('interpretation.copy')}</span>
               </>
             )}
           </button>
@@ -104,13 +106,13 @@ export default function InterpretationView({
               disabled={isLoading}
               className="flex-1 py-2.5 px-4 bg-black hover:bg-neutral-800 disabled:opacity-50 text-white text-sm font-medium rounded-xl text-center transition-colors cursor-pointer"
             >
-              New reading
+              {t('interpretation.newReading')}
             </button>
           )}
         </div>
 
         <p className="text-xs text-gray-400 text-center mt-3">
-          Saved to History automatically
+          {t('interpretation.savedNote')}
         </p>
       </div>
     </div>

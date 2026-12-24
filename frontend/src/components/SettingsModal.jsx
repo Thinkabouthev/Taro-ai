@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Check, Loader2 } from 'lucide-react';
+import { useI18n } from '../i18n/index.jsx';
 
 export default function SettingsModal({
   isOpen,
@@ -8,6 +9,7 @@ export default function SettingsModal({
   positionTheme,
   onSave
 }) {
+  const { t } = useI18n();
   const [defaultSpread, setDefaultSpread] = useState(spreadType);
   const [defaultTheme, setDefaultTheme] = useState(positionTheme);
   const [saving, setSaving] = useState(false);
@@ -44,8 +46,8 @@ export default function SettingsModal({
         <div className="bg-white border border-gray-200 rounded-2xl max-w-md w-full p-6 shadow-2xl pointer-events-auto relative">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <h2 className="text-lg font-bold text-gray-900">Reading Preferences</h2>
-              <p className="text-xs text-gray-500 mt-0.5">Saved to your active session</p>
+              <h2 className="text-lg font-bold text-gray-900">{t('settings.title')}</h2>
+              <p className="text-xs text-gray-500 mt-0.5">{t('settings.subtitle')}</p>
             </div>
             <button
               type="button"
@@ -59,13 +61,13 @@ export default function SettingsModal({
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-2">
-                Default Spread Type
+                {t('settings.defaultSpread')}
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { id: 'one_card', label: '1 card' },
-                  { id: 'three_card', label: '3 cards' },
-                  { id: 'celtic_cross', label: 'Celtic Cross' }
+                  { id: 'one_card', label: t('questionInput.spreads.one_card.label') },
+                  { id: 'three_card', label: t('questionInput.spreads.three_card_ppf.label') },
+                  { id: 'celtic_cross', label: t('questionInput.spreads.celtic_cross.label') }
                 ].map(opt => (
                   <button
                     key={opt.id}
@@ -85,12 +87,12 @@ export default function SettingsModal({
 
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-2">
-                Default 3-Card Positions
+                {t('settings.defaultPositions')}
               </label>
               <div className="space-y-2">
                 {[
-                  { id: 'past_present_future', label: 'Past · Present · Future', desc: 'Classic timeline reflection' },
-                  { id: 'situation_action_outcome', label: 'Situation · Action · Outcome', desc: 'Practical decision framing' }
+                  { id: 'past_present_future', label: t('questionInput.themes.past_present_future'), desc: t('settings.ppfDesc') },
+                  { id: 'situation_action_outcome', label: t('questionInput.themes.situation_action_outcome'), desc: t('settings.saoDesc') }
                 ].map(opt => (
                   <button
                     key={opt.id}
@@ -115,7 +117,7 @@ export default function SettingsModal({
                 onClick={onClose}
                 className="px-4 py-2 text-xs font-medium text-gray-600 hover:text-gray-900 rounded-xl cursor-pointer"
               >
-                Cancel
+                {t('settings.cancel')}
               </button>
               <button
                 type="submit"
@@ -123,7 +125,7 @@ export default function SettingsModal({
                 className="px-4 py-2 bg-black hover:bg-neutral-800 disabled:opacity-50 text-white text-xs font-medium rounded-xl flex items-center gap-1.5 cursor-pointer"
               >
                 {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                <span>Save preferences</span>
+                <span>{t('settings.save')}</span>
               </button>
             </div>
           </form>

@@ -131,14 +131,15 @@ export async function drawSpread(spreadType = 'three_card', count = 3, positionT
 /**
  * Request AI interpretation for drawn cards (Pinecone RAG + Gemini SDK on backend)
  */
-export async function interpretSpread(cards, userQuestion = '') {
+export async function interpretSpread(cards, userQuestion = '', lang = 'en') {
   try {
     const res = await fetch(`${API_BASE_URL}/interpret`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify({
         cards: cards,
-        user_question: userQuestion.trim() || undefined
+        user_question: userQuestion.trim() || undefined,
+        lang: lang || 'en'
       }),
     });
     if (!res.ok) {

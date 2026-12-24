@@ -7,6 +7,7 @@ import HistoryDrawer from './components/HistoryDrawer';
 import CardsGallery from './components/CardsGallery';
 import SettingsModal from './components/SettingsModal';
 import Toast from './components/Toast';
+import { useI18n } from './i18n/index.jsx';
 import {
   initSession,
   drawSpread,
@@ -28,6 +29,7 @@ import {
 } from './services/storage';
 
 export default function App() {
+  const { lang, t } = useI18n();
   const [spreadType, setSpreadType] = useState('three_card');
   const [positionTheme, setPositionTheme] = useState('past_present_future');
   const [question, setQuestion] = useState('');
@@ -99,7 +101,7 @@ export default function App() {
     const saved = await saveUserSettings(newSettings);
     if (saved.default_spread_type) setSpreadType(saved.default_spread_type);
     if (saved.default_position_theme) setPositionTheme(saved.default_position_theme);
-    showToast({ message: 'Reading preferences saved', type: 'success' });
+    showToast({ message: t('toasts.settingsSaved'), type: 'success' });
   };
 
   // Helper to run interpretation and persist reading
@@ -108,7 +110,7 @@ export default function App() {
     setErrorMessage('');
 
     try {
-      const res = await interpretSpread(drawnCards, question);
+      const res = await interpretSpread(drawnCards, question, lang);
       setInterpretation(res.interpretation);
       setCreatedAt(res.created_at);
       setIsMock(Boolean(res.is_mock));
@@ -135,13 +137,13 @@ export default function App() {
       setHistory(updated);
 
       showToast({
-        message: 'Reading saved to your history',
+        message: t('toasts.readingSaved'),
         type: 'success'
       });
     } catch (err) {
       console.error('Failed to interpret spread', err);
-      setErrorMessage(err.message || 'Unable to generate interpretation. Please try again.');
-      showToast({ message: 'Failed to generate interpretation', type: 'error' });
+      setErrorMessage(err.message || t('toasts.interpretFailed'));
+      showToast({ message: t('toasts.interpretFailed'), type: 'error' });
     } finally {
       setIsInterpreting(false);
     }
@@ -169,8 +171,8 @@ export default function App() {
       await runInterpretationForCards(data.cards, data.spread_id, spreadType, positionTheme);
     } catch (err) {
       console.error('Failed to draw or interpret spread', err);
-      setErrorMessage(err.message || 'Unable to draw spread. Please try again.');
-      showToast({ message: 'Failed to draw spread', type: 'error' });
+      setErrorMessage(err.message || t('toasts.drawFailed'));
+      showToast({ message: t('toasts.drawFailed'), type: 'error' });
       setIsDrawing(false);
       setIsInterpreting(false);
     }
@@ -219,14 +221,14 @@ export default function App() {
     const updated = deleteReading(id);
     setHistory(updated);
     await deleteRemoteReading(id);
-    showToast({ message: 'Reading deleted', type: 'info' });
+    showToast({ message: t('toasts.deleted'), type: 'info' });
   };
 
   const handleClearHistory = async () => {
     const updated = clearHistory();
     setHistory(updated);
     await clearRemoteHistory();
-    showToast({ message: 'All history cleared', type: 'info' });
+    showToast({ message: t('toasts.cleared'), type: 'info' });
   };
 
   const handleToggleFavorite = async (id, forcedStatus) => {
@@ -238,7 +240,7 @@ export default function App() {
 
     const isFav = updated.find(i => i.spread_id === id)?.is_favorite;
     showToast({
-      message: isFav ? 'Added to favorites' : 'Removed from favorites',
+      message: isFav ? t('toasts.favoriteAdded') : t('toasts.favoriteRemoved'),
       type: 'success'
     });
   };
@@ -369,7 +371,7 @@ export default function App() {
 
       {/* Clean Minimalist Footer */}
       <footer className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 text-xs text-gray-400">
-        <p>Free · No sign-up · History stays in your session</p>
+        <p>{t('footer')}</p>
       </footer>
 
       {/* 78-Card Encyclopedia Modal */}

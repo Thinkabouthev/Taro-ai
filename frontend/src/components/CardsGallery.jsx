@@ -1,26 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import { X, Search, ArrowUp, ArrowDown } from 'lucide-react';
 import { getCards } from '../services/api';
-
-const TABS = [
-  { id: 'all', label: 'All (78)', arcana: null, suit: null },
-  { id: 'major', label: 'Major (22)', arcana: 'major', suit: null },
-  { id: 'cups', label: 'Cups (14)', arcana: 'minor', suit: 'cups' },
-  { id: 'pentacles', label: 'Pentacles (14)', arcana: 'minor', suit: 'pentacles' },
-  { id: 'swords', label: 'Swords (14)', arcana: 'minor', suit: 'swords' },
-  { id: 'wands', label: 'Wands (14)', arcana: 'minor', suit: 'wands' },
-];
+import { useI18n } from '../i18n/index.jsx';
 
 export default function CardsGallery({ isOpen, onClose }) {
+  const { t, translateCardName, translateSuit } = useI18n();
   const [activeTab, setActiveTab] = useState('all');
   const [search, setSearch] = useState('');
   const [cards, setCards] = useState([]);
   const [selectedCard, setSelectedCard] = useState(null);
   const [loading, setLoading] = useState(false);
 
+  const TABS = [
+    { id: 'all', label: t('gallery.tabs.all'), arcana: null, suit: null },
+    { id: 'major', label: t('gallery.tabs.major'), arcana: 'major', suit: null },
+    { id: 'cups', label: t('gallery.tabs.cups'), arcana: 'minor', suit: 'cups' },
+    { id: 'pentacles', label: t('gallery.tabs.pentacles'), arcana: 'minor', suit: 'pentacles' },
+    { id: 'swords', label: t('gallery.tabs.swords'), arcana: 'minor', suit: 'swords' },
+    { id: 'wands', label: t('gallery.tabs.wands'), arcana: 'minor', suit: 'wands' },
+  ];
+
   useEffect(() => {
     if (!isOpen) return;
-    const tab = TABS.find(t => t.id === activeTab);
+    const tab = TABS.find(tabItem => tabItem.id === activeTab);
     setLoading(true);
     getCards(tab?.arcana, tab?.suit)
       .then(res => setCards(res))
@@ -30,11 +32,16 @@ export default function CardsGallery({ isOpen, onClose }) {
 
   if (!isOpen) return null;
 
-  const filteredCards = cards.filter(c =>
-    c.name.toLowerCase().includes(search.toLowerCase()) ||
-    c.upright.toLowerCase().includes(search.toLowerCase()) ||
-    c.reversed.toLowerCase().includes(search.toLowerCase())
-  );
+  const q = search.toLowerCase();
+  const filteredCards = cards.filter(c => {
+    const localizedName = translateCardName(c.id, c.name).toLowerCase();
+    return (
+      c.name.toLowerCase().includes(q) ||
+      localizedName.includes(q) ||
+      c.upright.toLowerCase().includes(q) ||
+      c.reversed.toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden animate-fadeIn">
@@ -45,9 +52,9 @@ export default function CardsGallery({ isOpen, onClose }) {
         <div className="p-4 sm:p-6 border-b border-gray-200 flex items-center justify-between bg-white">
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-gray-900 tracking-tight">
-              Tarot Deck Encyclopedia
+              {t('gallery.title')}
             </h2>
-            <p className="text-xs text-gray-500 mt-0.5">Explore the artwork and meanings of all 78 Rider-Waite cards</p>
+            <p className="text-xs text-gray-500 mt-0.5">{t('gallery.subtitle')}</p>
           </div>
           <button
             onClick={onClose}
@@ -65,7 +72,7 @@ export default function CardsGallery({ isOpen, onClose }) {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search card name or keyword..."
+              placeholder={t('gallery.searchPlaceholder')}
               className="w-full pl-9 pr-4 py-1.5 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 outline-none focus:border-gray-900"
             />
           </div>
@@ -90,13 +97,14 @@ export default function CardsGallery({ isOpen, onClose }) {
         {/* Cards Grid with Real Card Images */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {loading ? (
-            <div className="text-center py-20 text-gray-400 text-xs">Loading tarot cards...</div>
+            <div className="text-center py-20 text-gray-400 text-xs">{t('gallery.loading')}</div>
           ) : filteredCards.length === 0 ? (
-            <div className="text-center py-20 text-gray-400 text-xs">No cards match your filter.</div>
+            <div className="text-center py-20 text-gray-400 text-xs">{t('gallery.empty')}</div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
               {filteredCards.map(c => {
                 const imgUrl = c.image_url || `/cards/${c.id}.jpg`;
+                const displayName = translateCardName(c.id, c.name);
                 return (
                   <div
                     key={c.id}
@@ -106,7 +114,7 @@ export default function CardsGallery({ isOpen, onClose }) {
                     <div className="w-full aspect-[2/3.2] rounded-lg overflow-hidden bg-gray-100 mb-2 border border-gray-100">
                       <img
                         src={imgUrl}
-                        alt={c.name}
+                        alt={displayName}
                         loading="lazy"
                         onError={(e) => {
                           if (!e.target.dataset.triedFallback) {
@@ -119,10 +127,10 @@ export default function CardsGallery({ isOpen, onClose }) {
                     </div>
                     <div>
                       <span className="text-[9px] uppercase tracking-wider text-gray-400 block font-semibold">
-                        {c.arcana === 'major' ? 'Major' : c.suit}
+                        {c.arcana === 'major' ? t('gallery.majorLabel') : translateSuit(c.suit)}
                       </span>
                       <h4 className="font-semibold text-xs text-gray-900 mt-0.5 truncate">
-                        {c.name}
+                        {displayName}
                       </h4>
                     </div>
                   </div>
@@ -147,7 +155,7 @@ export default function CardsGallery({ isOpen, onClose }) {
               <div className="w-48 sm:w-56 aspect-[2/3.2] rounded-xl overflow-hidden border border-gray-200 shadow-sm flex-shrink-0 mx-auto">
                 <img
                   src={selectedCard.image_url || `/cards/${selectedCard.id}.jpg`}
-                  alt={selectedCard.name}
+                  alt={translateCardName(selectedCard.id, selectedCard.name)}
                   onError={(e) => {
                     if (!e.target.dataset.triedFallback) {
                       e.target.dataset.triedFallback = 'true';
@@ -161,17 +169,19 @@ export default function CardsGallery({ isOpen, onClose }) {
               {/* Text Info on Right */}
               <div className="flex-1 flex flex-col justify-center">
                 <span className="text-xs uppercase tracking-wider text-gray-400 block font-semibold">
-                  {selectedCard.arcana === 'major' ? 'Major Arcana' : `Suit of ${selectedCard.suit}`}
+                  {selectedCard.arcana === 'major'
+                    ? t('gallery.majorArcana')
+                    : t('gallery.suitPrefix', { suit: translateSuit(selectedCard.suit) })}
                 </span>
                 <h3 className="text-2xl font-bold text-gray-900 mt-1 mb-4">
-                  {selectedCard.name}
+                  {translateCardName(selectedCard.id, selectedCard.name)}
                 </h3>
 
                 <div className="space-y-3 text-xs sm:text-sm">
                   <div className="bg-gray-50 border border-gray-200 rounded-xl p-3.5">
                     <div className="flex items-center gap-1.5 text-gray-900 font-semibold mb-1">
                       <ArrowUp className="w-4 h-4 text-emerald-600" />
-                      Upright Meaning
+                      {t('gallery.uprightMeaning')}
                     </div>
                     <p className="text-gray-600 leading-relaxed">{selectedCard.upright}</p>
                   </div>
@@ -179,7 +189,7 @@ export default function CardsGallery({ isOpen, onClose }) {
                   <div className="bg-gray-50 border border-gray-200 rounded-xl p-3.5">
                     <div className="flex items-center gap-1.5 text-gray-900 font-semibold mb-1">
                       <ArrowDown className="w-4 h-4 text-purple-600" />
-                      Reversed Meaning
+                      {t('gallery.reversedMeaning')}
                     </div>
                     <p className="text-gray-600 leading-relaxed">{selectedCard.reversed}</p>
                   </div>
