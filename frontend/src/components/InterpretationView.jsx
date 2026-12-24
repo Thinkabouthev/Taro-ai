@@ -8,6 +8,7 @@ export default function InterpretationView({
   createdAt,
   isMock,
   isLoading,
+  isTranslating = false,
   onNewReading,
   onShowToast,
   errorMessage,
@@ -34,6 +35,12 @@ export default function InterpretationView({
           <h2 className="font-bold text-base text-gray-900">
             {t('interpretation.title')}
           </h2>
+          {isTranslating && !isLoading && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-400">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              <span>{t('interpretation.translating')}</span>
+            </span>
+          )}
         </div>
 
         {/* Error State */}
@@ -70,7 +77,7 @@ export default function InterpretationView({
         ) : interpretation ? (
           /* Interpreted Content */
           <div>
-            <div className="prose prose-sm max-w-none text-sm text-gray-700 leading-relaxed prose-p:leading-relaxed prose-strong:text-gray-900 prose-strong:font-semibold">
+            <div className={`prose prose-sm max-w-none text-sm text-gray-700 leading-relaxed prose-p:leading-relaxed prose-strong:text-gray-900 prose-strong:font-semibold transition-opacity duration-200 ${isTranslating ? 'opacity-50' : 'opacity-100'}`}>
               <ReactMarkdown>{interpretation}</ReactMarkdown>
             </div>
           </div>
@@ -83,7 +90,7 @@ export default function InterpretationView({
           <button
             type="button"
             onClick={handleCopy}
-            disabled={!interpretation || isLoading}
+            disabled={!interpretation || isLoading || isTranslating}
             className="flex-1 py-2.5 px-4 bg-white border border-gray-300 hover:bg-gray-50 disabled:opacity-50 text-gray-800 text-sm font-medium rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             {copied ? (

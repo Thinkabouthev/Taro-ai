@@ -151,6 +151,42 @@ def test_interpret_empty_cards_fails():
     assert response.status_code == 400
 
 
+def test_translate_reading_preserves_rag_isolation():
+    from unittest.mock import patch
+    from app.services.ai_service import ai_service
+    from app.services.rag_service import rag_service
+
+    with patch.object(rag_service, "retrieve_spread_context", side_effect=AssertionError("RAG must not be queried")):
+        with patch.object(ai_service, "_call_gemini_sdk_sync", return_value="Переведённый текст с **ключевой мыслью**."):
+            response = client.post("/api/v1/translate-reading", json={
+                "interpretation": "Original text with **key takeaway**.",
+                "target_lang": "ru",
+                "cards": [
+                    {
+                        "id": "major_0",
+                        "name": "The Fool",
+                        "orientation": "upright",
+                        "meaning": "New beginnings",
+                        "position": "Past"
+                    }
+                ],
+                "user_question": "What should I focus on?"
+            })
+            assert response.status_code == 200
+            data = response.json()
+            assert data["target_lang"] == "ru"
+            assert data["interpretation"] == "Переведённый текст с **ключевой мыслью**."
+            assert data["is_mock"] is False
+
+
+def test_translate_reading_empty_text_fails():
+    response = client.post("/api/v1/translate-reading", json={
+        "interpretation": "   ",
+        "target_lang": "kk"
+    })
+    assert response.status_code == 400
+
+
 def test_auth_session():
     response = client.post("/api/v1/auth/session")
     assert response.status_code == 200

@@ -177,6 +177,38 @@ export async function interpretSpread(cards, userQuestion = '', lang = 'en') {
 }
 
 /**
+ * Translate an already-generated interpretation without re-running RAG/Pinecone
+ */
+export async function translateReading({
+  interpretation,
+  targetLang,
+  cards = null,
+  userQuestion = '',
+  isMock = false
+}) {
+  const res = await fetch(`${API_BASE_URL}/translate-reading`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({
+      interpretation,
+      target_lang: targetLang || 'en',
+      cards: cards && cards.length > 0 ? cards : undefined,
+      user_question: userQuestion?.trim() || undefined,
+      is_mock: Boolean(isMock)
+    }),
+  });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const errBody = await res.json();
+      if (errBody?.detail) detail = errBody.detail;
+    } catch (_) {}
+    throw new Error(detail);
+  }
+  return await res.json();
+}
+
+/**
  * Fetch reading history from backend
  */
 export async function fetchRemoteHistory(spreadType = null, isFavorite = null) {

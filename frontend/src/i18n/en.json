@@ -79,6 +79,7 @@
   },
   "tarotCard": {
     "backLabel": "TAROT",
+    "upright": "Upright",
     "reversed": "Reversed"
   },
   "interpretation": {
@@ -86,6 +87,7 @@
     "errorTitle": "Failed to generate interpretation",
     "retry": "Retry",
     "loading": "Interpreting your spread...",
+    "translating": "Translating interpretation...",
     "copy": "Copy",
     "copied": "Copied",
     "newReading": "New reading",
@@ -150,6 +152,7 @@
     "copied": "Interpretation copied to clipboard",
     "readingSaved": "Reading saved to your history",
     "interpretFailed": "Failed to generate interpretation",
+    "translateFailed": "Failed to translate interpretation",
     "drawFailed": "Failed to draw spread",
     "deleted": "Reading deleted",
     "cleared": "All history cleared",

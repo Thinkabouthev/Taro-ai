@@ -6,7 +6,7 @@ import httpx
 from google import genai
 from google.genai import types
 from app.core.config import settings
-from app.models.schemas import SpreadCard, InterpretResponse
+from app.models.schemas import SpreadCard, InterpretResponse, TranslateReadingResponse
 from app.services.rag_service import rag_service
 
 logger = logging.getLogger(__name__)
@@ -19,6 +19,16 @@ SYSTEM_PROMPT = (
     "2. Be insightful, warm, cohesive, and tailored directly to the user's question, spread positions, "
     "and upright/reversed orientations. Avoid fluff or overly dramatic language.\n"
     "3. Format key terms with clean Markdown (bolding key takeaways)."
+)
+
+TRANSLATION_SYSTEM_PROMPT = (
+    "You are an expert literary translator specializing in Tarot readings. "
+    "Translate the provided tarot interpretation accurately into the requested target language.\n"
+    "Guidelines:\n"
+    "1. Preserve the exact empathetic tone, meaning, sentence structure, and Markdown formatting (such as **bold** text).\n"
+    "2. Preserve all card references, positions, and upright/reversed nuances naturally in the target language.\n"
+    "3. Do NOT regenerate a new reading, add new advice, omit ideas, or include any preamble or commentary. "
+    "Output only the translated interpretation."
 )
 
 
@@ -185,15 +195,120 @@ class AIService:
             fallback_reason=fallback_reason
         )
 
+    def _build_translation_prompt(
+        self,
+        interpretation: str,
+        target_lang: str,
+        cards: Optional[list[SpreadCard]] = None,
+        user_question: Optional[str] = None
+    ) -> str:
+        target_instruction = LANGUAGE_INSTRUCTIONS.get(target_lang, LANGUAGE_INSTRUCTIONS["en"])
+        parts = [f"Target language: {target_instruction}."]
+
+        if cards:
+            card_refs = [
+                f"- Position: {c.position} | Card: {c.name} ({c.orientation})"
+                for c in cards
+            ]
+            parts.append("Card references in this reading (for consistent terminology):\n" + "\n".join(card_refs))
+
+        if user_question and user_question.strip():
+            parts.append(f"Original seeker question: \"{user_question.strip()}\"")
+
+        parts.append(f"Original interpretation to translate:\n{interpretation.strip()}")
+        parts.append("Return only the translated interpretation text, preserving all Markdown formatting.")
+        return "\n\n".join(parts)
+
+    async def translate_reading(
+        self,
+        interpretation: str,
+        target_lang: str,
+        cards: Optional[list[SpreadCard]] = None,
+        user_question: Optional[str] = None,
+        is_mock: bool = False
+    ) -> TranslateReadingResponse:
+        normalized_lang = target_lang if target_lang in ("en", "ru", "kk") else "en"
+        prompt_text = self._build_translation_prompt(
+            interpretation=interpretation,
+            target_lang=normalized_lang,
+            cards=cards,
+            user_question=user_question
+        )
+
+        fallback_reason: Optional[str] = None
+        client = self._get_genai_client()
+        if client is None:
+            fallback_reason = "GEMINI_API_KEY is not configured on the server"
+        else:
+            models_to_try = []
+            for m in ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", self.model, self.fallback_model, "gemini-3.6-flash"]:
+                if m and m not in models_to_try:
+                    models_to_try.append(m)
+
+            for model_name in models_to_try:
+                per_model_timeout = 8.0 if "lite" in model_name else 12.0
+                try:
+                    translated = await asyncio.wait_for(
+                        asyncio.to_thread(
+                            self._call_gemini_sdk_sync,
+                            client,
+                            model_name,
+                            prompt_text,
+                            TRANSLATION_SYSTEM_PROMPT,
+                            0.2,
+                        ),
+                        timeout=per_model_timeout
+                    )
+                    if translated and translated.strip():
+                        return TranslateReadingResponse(
+                            interpretation=translated.strip(),
+                            target_lang=normalized_lang,
+                            is_mock=False,
+                            model_used=model_name,
+                        )
+                except asyncio.TimeoutError:
+                    fallback_reason = f"Gemini translation timed out on {model_name}"
+                    logger.warning(f"Gemini translation timed out after {per_model_timeout}s on {model_name}")
+                except Exception as e:
+                    fallback_reason = f"Gemini translation error on {model_name}: {str(e)[:120]}"
+                    logger.warning(f"Gemini translation failed on {model_name}: {e}")
+
+        if self.claude_key:
+            try:
+                translated = await self._call_claude(prompt_text, system_instruction=TRANSLATION_SYSTEM_PROMPT)
+                if translated and translated.strip():
+                    return TranslateReadingResponse(
+                        interpretation=translated.strip(),
+                        target_lang=normalized_lang,
+                        is_mock=False,
+                        model_used="claude-3-haiku",
+                    )
+            except Exception as e:
+                logger.warning(f"Claude translation call failed: {e}")
+
+        if cards and (client is None or is_mock):
+            mock_text = self._generate_mock_interpretation(cards, user_question, rag_context=None, lang=normalized_lang)
+            return TranslateReadingResponse(
+                interpretation=mock_text,
+                target_lang=normalized_lang,
+                is_mock=True,
+                model_used="oracle-fallback",
+                fallback_reason=fallback_reason,
+            )
+
+        raise RuntimeError(fallback_reason or "Translation provider unavailable")
+
     def _call_gemini_sdk_sync(
         self,
         client: genai.Client,
         model_name: str,
-        user_content: str
+        user_content: str,
+        system_instruction: str = SYSTEM_PROMPT,
+        temperature: float = 0.7,
     ) -> Optional[str]:
         config_kwargs = {
-            "system_instruction": SYSTEM_PROMPT,
-            "temperature": 0.7,
+            "system_instruction": system_instruction,
+            "temperature": temperature,
             "max_output_tokens": 450,
         }
         if "lite" not in model_name:
@@ -207,7 +322,7 @@ class AIService:
         )
         return getattr(response, "text", None)
 
-    async def _call_claude(self, user_content: str) -> Optional[str]:
+    async def _call_claude(self, user_content: str, system_instruction: str = SYSTEM_PROMPT) -> Optional[str]:
         url = "https://api.anthropic.com/v1/messages"
         headers = {
             "x-api-key": self.claude_key,
@@ -217,7 +332,7 @@ class AIService:
         payload = {
             "model": "claude-3-haiku-20240307",
             "max_tokens": 350,
-            "system": SYSTEM_PROMPT,
+            "system": system_instruction,
             "messages": [
                 {"role": "user", "content": user_content}
             ]

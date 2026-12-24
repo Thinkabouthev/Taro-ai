@@ -107,6 +107,9 @@ export default function SpreadBoard({
               key={card.id + idx}
               card={card}
               index={idx}
+              totalCards={cards.length}
+              spreadType={spreadType}
+              positionTheme={positionTheme}
               isFlipped={flippedIndices ? flippedIndices.includes(idx) : true}
               onFlip={() => onFlipCard && onFlipCard(idx)}
             />

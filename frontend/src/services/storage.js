@@ -45,6 +45,32 @@ export function saveReading(reading) {
 }
 
 /**
+ * Merge translated interpretations into an existing saved reading in localStorage
+ */
+export function updateReadingTranslations(spreadId, interpretationsByLang) {
+  try {
+    const history = getHistory();
+    const updated = history.map(item => {
+      if (item.spread_id === spreadId) {
+        return {
+          ...item,
+          interpretations_by_lang: {
+            ...(item.interpretations_by_lang || {}),
+            ...interpretationsByLang
+          }
+        };
+      }
+      return item;
+    });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    return updated;
+  } catch (err) {
+    console.error('Failed to update reading translations in localStorage', err);
+    return getHistory();
+  }
+}
+
+/**
  * Toggle favorite status in localStorage
  */
 export function toggleFavoriteLocal(spreadId, forcedStatus = null) {

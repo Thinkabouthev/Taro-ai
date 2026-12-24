@@ -7,6 +7,8 @@ from app.models.schemas import (
     SpreadResponse,
     InterpretRequest,
     InterpretResponse,
+    TranslateReadingRequest,
+    TranslateReadingResponse,
     UserSession,
     ReadingCreate,
     ReadingResponse,
@@ -102,6 +104,22 @@ async def interpret_spread(request: InterpretRequest):
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Interpretation failed: {str(e)}")
+
+
+@router.post("/translate-reading", response_model=TranslateReadingResponse, summary="Translate an existing reading interpretation into target language")
+async def translate_reading(request: TranslateReadingRequest):
+    if not request.interpretation or not request.interpretation.strip():
+        raise HTTPException(status_code=400, detail="Interpretation text cannot be empty")
+    try:
+        return await ai_service.translate_reading(
+            interpretation=request.interpretation,
+            target_lang=request.target_lang,
+            cards=request.cards,
+            user_question=request.user_question,
+            is_mock=request.is_mock
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Translation failed: {str(e)}")
 
 
 # ==========================================

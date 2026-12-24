@@ -49,6 +49,22 @@ class InterpretResponse(BaseModel):
     fallback_reason: Optional[str] = None
 
 
+class TranslateReadingRequest(BaseModel):
+    interpretation: str = Field(..., min_length=1)
+    target_lang: Literal["en", "ru", "kk"]
+    cards: Optional[list[SpreadCard]] = None
+    user_question: Optional[str] = None
+    is_mock: bool = False
+
+
+class TranslateReadingResponse(BaseModel):
+    interpretation: str
+    target_lang: Literal["en", "ru", "kk"]
+    is_mock: bool = False
+    model_used: Optional[str] = None
+    fallback_reason: Optional[str] = None
+
+
 # Non-AI feature schemas: Auth, History, Settings
 
 class UserSession(BaseModel):

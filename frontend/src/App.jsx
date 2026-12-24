@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Header from './components/Header';
 import QuestionInput from './components/QuestionInput';
 import SpreadBoard from './components/SpreadBoard';
@@ -12,6 +12,7 @@ import {
   initSession,
   drawSpread,
   interpretSpread,
+  translateReading,
   fetchRemoteHistory,
   saveRemoteReading,
   deleteRemoteReading,
@@ -23,10 +24,18 @@ import {
 import {
   getHistory,
   saveReading,
+  updateReadingTranslations,
   deleteReading,
   clearHistory,
   toggleFavoriteLocal
 } from './services/storage';
+
+function detectLangFromText(text) {
+  if (!text || typeof text !== 'string') return 'en';
+  if (/[әғқңөұүһіӘҒҚҢӨҰҮҺІ]/.test(text)) return 'kk';
+  if (/[а-яА-ЯёЁ]/.test(text)) return 'ru';
+  return 'en';
+}
 
 export default function App() {
   const { lang, t } = useI18n();
@@ -41,6 +50,9 @@ export default function App() {
 
   // Interpretation & RAG state
   const [interpretation, setInterpretation] = useState('');
+  const [interpretationsByLang, setInterpretationsByLang] = useState({});
+  const [sourceLang, setSourceLang] = useState('en');
+  const [isTranslating, setIsTranslating] = useState(false);
   const [createdAt, setCreatedAt] = useState('');
   const [isMock, setIsMock] = useState(false);
   const [modelUsed, setModelUsed] = useState('');
@@ -48,6 +60,10 @@ export default function App() {
   const [ragSources, setRagSources] = useState([]);
   const [fallbackReason, setFallbackReason] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+
+  const activeSpreadIdRef = useRef('');
+  const lastTranslationAttemptRef = useRef('');
+  activeSpreadIdRef.current = spreadId;
 
   // History, Gallery & Settings modal state
   const [history, setHistory] = useState([]);
@@ -107,10 +123,18 @@ export default function App() {
   // Helper to run interpretation and persist reading
   const runInterpretationForCards = async (drawnCards, activeSpreadId, activeSpreadType, activeTheme) => {
     setIsInterpreting(true);
+    setIsTranslating(false);
     setErrorMessage('');
+    const generationLang = lang;
+    const resolvedSpreadId = activeSpreadId || 'spread-' + Date.now();
+    if (!activeSpreadId) setSpreadId(resolvedSpreadId);
 
     try {
-      const res = await interpretSpread(drawnCards, question, lang);
+      const res = await interpretSpread(drawnCards, question, generationLang);
+      const initialCache = { [generationLang]: res.interpretation };
+      lastTranslationAttemptRef.current = '';
+      setSourceLang(generationLang);
+      setInterpretationsByLang(initialCache);
       setInterpretation(res.interpretation);
       setCreatedAt(res.created_at);
       setIsMock(Boolean(res.is_mock));
@@ -120,12 +144,14 @@ export default function App() {
       setFallbackReason(res.fallback_reason || '');
 
       const newReading = {
-        spread_id: activeSpreadId || 'spread-' + Date.now(),
+        spread_id: resolvedSpreadId,
         spread_type: activeSpreadType,
         position_theme: activeTheme,
         question: question.trim(),
         cards: drawnCards,
         interpretation: res.interpretation,
+        lang: generationLang,
+        interpretations_by_lang: initialCache,
         created_at: res.created_at,
         is_mock: res.is_mock,
         is_favorite: false
@@ -153,7 +179,11 @@ export default function App() {
   const handleDrawAndInterpret = async () => {
     setIsDrawing(true);
     setIsInterpreting(true);
+    setIsTranslating(false);
     setInterpretation('');
+    setInterpretationsByLang({});
+    setSourceLang(lang);
+    lastTranslationAttemptRef.current = '';
     setErrorMessage('');
     setModelUsed('');
     setRagEnabled(false);
@@ -202,10 +232,23 @@ export default function App() {
   };
 
   const handleSelectHistoryReading = (reading) => {
+    const readingText = reading.interpretation || '';
+    const detectedLang = reading.lang || detectLangFromText(readingText);
+    const localMatch = getHistory().find(item => item.spread_id === reading.spread_id);
+    const seededCache = {
+      ...(localMatch?.interpretations_by_lang || {}),
+      ...(reading.interpretations_by_lang || {}),
+      ...(readingText ? { [detectedLang]: readingText } : {})
+    };
+
+    lastTranslationAttemptRef.current = '';
     setCards(reading.cards || []);
     setSpreadId(reading.spread_id);
     setQuestion(reading.question || '');
-    setInterpretation(reading.interpretation || '');
+    setSourceLang(detectedLang);
+    setInterpretationsByLang(seededCache);
+    setInterpretation(seededCache[lang] || readingText);
+    setIsTranslating(false);
     setCreatedAt(reading.created_at || reading.savedAt);
     setIsMock(Boolean(reading.is_mock));
     setModelUsed('');
@@ -247,20 +290,106 @@ export default function App() {
 
   const handleBackToNewReading = () => {
     setInterpretation('');
+    setInterpretationsByLang({});
+    setIsTranslating(false);
+    lastTranslationAttemptRef.current = '';
     setErrorMessage('');
     setIsHistoryOpen(false);
   };
 
   const handleResetNewReading = () => {
     setInterpretation('');
+    setInterpretationsByLang({});
+    setIsTranslating(false);
+    lastTranslationAttemptRef.current = '';
     setErrorMessage('');
     setQuestion('');
     setCards([]);
+    setSpreadId('');
     setModelUsed('');
     setRagEnabled(false);
     setRagSources([]);
     setIsHistoryOpen(false);
   };
+
+  // Switch/translate cached interpretation when UI language changes on an active reading
+  useEffect(() => {
+    if (isDrawing || isInterpreting || errorMessage || !spreadId) return;
+    const cachedKeys = Object.keys(interpretationsByLang);
+    if (cachedKeys.length === 0) return;
+
+    const cachedText = interpretationsByLang[lang];
+    if (cachedText) {
+      if (interpretation !== cachedText) {
+        setInterpretation(cachedText);
+      }
+      setIsTranslating(false);
+      return;
+    }
+
+    const attemptKey = `${spreadId}:${lang}`;
+    if (lastTranslationAttemptRef.current === attemptKey) return;
+    lastTranslationAttemptRef.current = attemptKey;
+
+    const baseText = interpretationsByLang[sourceLang] || interpretationsByLang[cachedKeys[0]];
+    if (!baseText) return;
+
+    let cancelled = false;
+    const requestSpreadId = spreadId;
+    const targetLang = lang;
+
+    setIsTranslating(true);
+
+    translateReading({
+      interpretation: baseText,
+      targetLang,
+      cards,
+      userQuestion: question,
+      isMock
+    })
+      .then((res) => {
+        if (activeSpreadIdRef.current !== requestSpreadId) return;
+        const translated = res.interpretation;
+        setInterpretationsByLang(prev => ({
+          ...prev,
+          [targetLang]: translated
+        }));
+        const updatedHistory = updateReadingTranslations(requestSpreadId, {
+          [targetLang]: translated
+        });
+        setHistory(prev =>
+          prev.map(item =>
+            item.spread_id === requestSpreadId
+              ? updatedHistory.find(u => u.spread_id === requestSpreadId) || {
+                  ...item,
+                  interpretations_by_lang: {
+                    ...(item.interpretations_by_lang || {}),
+                    [targetLang]: translated
+                  }
+                }
+              : item
+          )
+        );
+        if (!cancelled) {
+          setInterpretation(translated);
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to translate interpretation', err);
+        if (!cancelled) {
+          showToast({ message: t('toasts.translateFailed'), type: 'error' });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsTranslating(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lang, spreadId, isDrawing, isInterpreting, errorMessage, interpretationsByLang, sourceLang]);
 
   const isReadingResult = Boolean(interpretation || isInterpreting || errorMessage);
 
@@ -324,6 +453,7 @@ export default function App() {
                 ragSources={ragSources}
                 fallbackReason={fallbackReason}
                 isLoading={isInterpreting}
+                isTranslating={isTranslating}
                 onNewReading={handleResetNewReading}
                 onShowToast={showToast}
                 errorMessage={errorMessage}

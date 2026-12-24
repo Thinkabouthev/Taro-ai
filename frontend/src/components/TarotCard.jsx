@@ -13,15 +13,50 @@ const WORD_TO_NUM = {
   'page': '11', 'knight': '12', 'queen': '13', 'king': '14'
 };
 
-export default function TarotCard({ card, isFlipped = true, onFlip, index = 0 }) {
+const CELTIC_POSITION_KEYS = [
+  'The Present',
+  'The Challenge',
+  'The Past',
+  'The Future',
+  'Above (Aspirations)',
+  'Below (Subconscious)',
+  'Advice (Inner Power)',
+  'External Environment',
+  'Hopes and Fears',
+  'Outcome'
+];
+
+function getDefaultPositionKey(index, totalCards, spreadType, positionTheme) {
+  if (totalCards === 1 || spreadType === 'one_card') {
+    return 'Card of the Day';
+  }
+  if (totalCards === 10 || spreadType === 'celtic_cross') {
+    return CELTIC_POSITION_KEYS[index] || '';
+  }
+  if (positionTheme === 'situation_action_outcome') {
+    return ['Situation', 'Action', 'Outcome'][index] || '';
+  }
+  return ['Past', 'Present', 'Future'][index] || '';
+}
+
+export default function TarotCard({
+  card,
+  isFlipped = true,
+  onFlip,
+  index = 0,
+  totalCards = 3,
+  spreadType = 'three_card',
+  positionTheme = 'past_present_future'
+}) {
   const { t, translateCardName, translatePosition } = useI18n();
   const [imageError, setImageError] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [currentSrcIndex, setCurrentSrcIndex] = useState(0);
 
   const isReversed = card?.orientation === 'reversed';
+  const orientationLabel = isReversed ? t('tarotCard.reversed') : t('tarotCard.upright');
   const displayName = translateCardName(card?.id, card?.name);
-  const defaultPos = index === 0 ? 'Past' : index === 1 ? 'Present' : 'Future';
+  const defaultPos = getDefaultPositionKey(index, totalCards, spreadType, positionTheme);
   const displayPosition = translatePosition(card?.position || defaultPos, defaultPos);
 
   // Build candidate image paths
@@ -127,7 +162,7 @@ export default function TarotCard({ card, isFlipped = true, onFlip, index = 0 })
                 <Eye className="w-8 h-8 text-gray-400 mb-2" />
                 <span className="font-semibold text-xs text-gray-800">{displayName}</span>
                 {isReversed && (
-                  <span className="text-[10px] text-gray-500 mt-1">{t('tarotCard.reversed')}</span>
+                  <span className="text-[10px] text-gray-500 mt-1">{orientationLabel}</span>
                 )}
               </div>
             )}
@@ -135,7 +170,7 @@ export default function TarotCard({ card, isFlipped = true, onFlip, index = 0 })
             {/* Subtle Orientation Watermark Badge */}
             {isReversed && (
               <div className="absolute top-2 right-2 bg-black/70 backdrop-blur-xs text-white text-[9px] font-medium px-2 py-0.5 rounded-md shadow-xs pointer-events-none">
-                {t('tarotCard.reversed')}
+                {orientationLabel}
               </div>
             )}
           </div>
@@ -146,9 +181,7 @@ export default function TarotCard({ card, isFlipped = true, onFlip, index = 0 })
       <div className="mt-2.5">
         <h4 className="font-semibold text-sm text-gray-900 leading-tight">
           {displayName}
-          {isReversed && (
-            <span className="text-gray-500 font-normal"> · {t('tarotCard.reversed')}</span>
-          )}
+          <span className="text-gray-500 font-normal"> · {orientationLabel}</span>
         </h4>
         <p className="text-xs text-gray-500 mt-0.5 leading-snug line-clamp-2">
           {card?.meaning || ''}
