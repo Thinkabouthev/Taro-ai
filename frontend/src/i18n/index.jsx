@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useCallback, useMemo } from
 import en from './en.json';
 import ru from './ru.json';
 import kk from './kk.json';
+import cardMeanings from './cardMeanings.json';
 
 const TRANSLATIONS = { en, ru, kk };
 const LANG_STORAGE_KEY = 'tarot_lang';
@@ -133,6 +134,12 @@ export function I18nProvider({ children }) {
     return dict.suits?.[lower] || TRANSLATIONS.en.suits?.[lower] || suit;
   }, [lang]);
 
+  const translateCardMeaning = useCallback((cardId, orientation = 'upright', fallbackMeaning = '') => {
+    if (!cardId || lang === 'en') return fallbackMeaning;
+    const key = orientation === 'reversed' ? 'reversed' : 'upright';
+    return cardMeanings?.[lang]?.[cardId]?.[key] || fallbackMeaning;
+  }, [lang]);
+
   const dateLocale = lang === 'ru' ? 'ru-RU' : lang === 'kk' ? 'kk-KZ' : 'en-US';
 
   const contextValue = useMemo(() => ({
@@ -142,8 +149,9 @@ export function I18nProvider({ children }) {
     translateCardName,
     translatePosition,
     translateSuit,
+    translateCardMeaning,
     dateLocale
-  }), [lang, setLang, t, translateCardName, translatePosition, translateSuit, dateLocale]);
+  }), [lang, setLang, t, translateCardName, translatePosition, translateSuit, translateCardMeaning, dateLocale]);
 
   return (
     <I18nContext.Provider value={contextValue}>

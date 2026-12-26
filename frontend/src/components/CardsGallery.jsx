@@ -4,7 +4,7 @@ import { getCards } from '../services/api';
 import { useI18n } from '../i18n/index.jsx';
 
 export default function CardsGallery({ isOpen, onClose }) {
-  const { t, translateCardName, translateSuit } = useI18n();
+  const { t, translateCardName, translateSuit, translateCardMeaning } = useI18n();
   const [activeTab, setActiveTab] = useState('all');
   const [search, setSearch] = useState('');
   const [cards, setCards] = useState([]);
@@ -35,11 +35,15 @@ export default function CardsGallery({ isOpen, onClose }) {
   const q = search.toLowerCase();
   const filteredCards = cards.filter(c => {
     const localizedName = translateCardName(c.id, c.name).toLowerCase();
+    const localizedUpright = translateCardMeaning(c.id, 'upright', c.upright).toLowerCase();
+    const localizedReversed = translateCardMeaning(c.id, 'reversed', c.reversed).toLowerCase();
     return (
       c.name.toLowerCase().includes(q) ||
       localizedName.includes(q) ||
       c.upright.toLowerCase().includes(q) ||
-      c.reversed.toLowerCase().includes(q)
+      c.reversed.toLowerCase().includes(q) ||
+      localizedUpright.includes(q) ||
+      localizedReversed.includes(q)
     );
   });
 
@@ -183,7 +187,9 @@ export default function CardsGallery({ isOpen, onClose }) {
                       <ArrowUp className="w-4 h-4 text-emerald-600" />
                       {t('gallery.uprightMeaning')}
                     </div>
-                    <p className="text-gray-600 leading-relaxed">{selectedCard.upright}</p>
+                    <p className="text-gray-600 leading-relaxed">
+                      {translateCardMeaning(selectedCard.id, 'upright', selectedCard.upright)}
+                    </p>
                   </div>
 
                   <div className="bg-gray-50 border border-gray-200 rounded-xl p-3.5">
@@ -191,7 +197,9 @@ export default function CardsGallery({ isOpen, onClose }) {
                       <ArrowDown className="w-4 h-4 text-purple-600" />
                       {t('gallery.reversedMeaning')}
                     </div>
-                    <p className="text-gray-600 leading-relaxed">{selectedCard.reversed}</p>
+                    <p className="text-gray-600 leading-relaxed">
+                      {translateCardMeaning(selectedCard.id, 'reversed', selectedCard.reversed)}
+                    </p>
                   </div>
                 </div>
               </div>

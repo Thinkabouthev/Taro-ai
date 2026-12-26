@@ -48,7 +48,7 @@ export default function TarotCard({
   spreadType = 'three_card',
   positionTheme = 'past_present_future'
 }) {
-  const { t, translateCardName, translatePosition } = useI18n();
+  const { t, translateCardName, translatePosition, translateCardMeaning } = useI18n();
   const [imageError, setImageError] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [currentSrcIndex, setCurrentSrcIndex] = useState(0);
@@ -58,6 +58,7 @@ export default function TarotCard({
   const displayName = translateCardName(card?.id, card?.name);
   const defaultPos = getDefaultPositionKey(index, totalCards, spreadType, positionTheme);
   const displayPosition = translatePosition(card?.position || defaultPos, defaultPos);
+  const displayMeaning = translateCardMeaning(card?.id, card?.orientation || 'upright', card?.meaning || '');
 
   // Build candidate image paths
   const getCandidateSources = () => {
@@ -184,7 +185,7 @@ export default function TarotCard({
           <span className="text-gray-500 font-normal"> · {orientationLabel}</span>
         </h4>
         <p className="text-xs text-gray-500 mt-0.5 leading-snug line-clamp-2">
-          {card?.meaning || ''}
+          {displayMeaning}
         </p>
       </div>
     </div>
